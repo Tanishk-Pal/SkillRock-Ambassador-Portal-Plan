@@ -19,9 +19,11 @@ import {
   GraduationCap,
   Sparkles,
   Info,
+  Calendar,
 } from 'lucide-react';
 import { Task, TaskSubmissionData } from '../types';
 import { taskAPI, ambassadorAPI, getUploadUrl } from '../services/api';
+import { TaskInformationPanel } from './TaskInformationPanel';
 
 interface TaskSubmissionModalProps {
   task: Task | null;
@@ -319,13 +321,13 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto relative animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+      <div className="bg-white rounded-3xl max-w-3xl w-full p-5 sm:p-8 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto relative animate-in fade-in zoom-in-95 duration-200">
         {/* Close Button */}
         <button
           onClick={onClose}
           disabled={loading}
-          className="absolute right-5 top-5 p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          className="absolute right-4 top-4 sm:right-5 sm:top-5 p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           title="Close modal"
         >
           <X className="w-5 h-5" />
@@ -333,17 +335,41 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
 
         {/* Task Header */}
         <div className="mb-6">
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex flex-wrap items-center gap-2 mb-2.5 pr-10">
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200/60 uppercase tracking-wider">
               {task.category}
             </span>
             <span className="text-xs font-extrabold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-200/60">
               +{task.points} pts
             </span>
+            <span
+              className={`text-xs font-bold px-2.5 py-1 rounded-full border ${
+                task.isMandatory
+                  ? 'bg-rose-50 text-rose-700 border-rose-200/70'
+                  : 'bg-slate-100 text-slate-600 border-slate-200'
+              }`}
+            >
+              {task.isMandatory ? 'Mandatory' : 'Optional'}
+            </span>
+            {task.briefMonth && (
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 border border-violet-200/60">
+                {task.briefMonth}
+              </span>
+            )}
+            {task.deadline && (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70">
+                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                <span>Due {new Date(task.deadline).toLocaleDateString()}</span>
+              </span>
+            )}
           </div>
 
-          <h3 className="text-2xl font-black text-slate-900 tracking-tight">{task.title}</h3>
-          <p className="text-slate-600 text-xs sm:text-sm mt-1.5 leading-relaxed">{task.fullDescription}</p>
+          <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight pr-8 break-words">
+            {task.title}
+          </h3>
+          <div className="mt-4">
+            <TaskInformationPanel task={task} />
+          </div>
         </div>
 
         {/* Previous Feedback / Rejection Notice */}

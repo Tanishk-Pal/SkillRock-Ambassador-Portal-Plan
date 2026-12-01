@@ -84,6 +84,7 @@ export const Tasks: React.FC = () => {
 
       {selectedTask && (
         <TaskSubmissionModal
+          key={selectedTask._id}
           task={selectedTask}
           onClose={() => setSelectedTask(null)}
           onSuccess={fetchTasks}

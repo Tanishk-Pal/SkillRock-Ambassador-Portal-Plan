@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { adminAPI } from '../../services/api';
 import { Task } from '../../types';
-import { Plus, Edit2, Trash2, CheckSquare, X, Calendar, Award } from 'lucide-react';
+import { Plus, Edit2, Trash2, CheckSquare, X, Calendar, Award, Eye, EyeOff } from 'lucide-react';
+import { TaskInformationPanel } from '../../components/TaskInformationPanel';
 
 export const TaskManagement: React.FC = () => {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -21,6 +22,7 @@ export const TaskManagement: React.FC = () => {
   const [points, setPoints] = useState<number>(500);
   const [deadline, setDeadline] = useState('');
   const [isMandatory, setIsMandatory] = useState(true);
+  const [showPreview, setShowPreview] = useState(false);
 
   const fetchTasks = async () => {
     try {
@@ -50,6 +52,7 @@ export const TaskManagement: React.FC = () => {
     setPoints(500);
     setDeadline(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
     setIsMandatory(true);
+    setShowPreview(false);
     setShowModal(true);
   };
 
@@ -64,6 +67,7 @@ export const TaskManagement: React.FC = () => {
     setPoints(task.points);
     setDeadline(new Date(task.deadline).toISOString().split('T')[0]);
     setIsMandatory(task.isMandatory);
+    setShowPreview(false);
     setShowModal(true);
   };
 
@@ -185,7 +189,7 @@ export const TaskManagement: React.FC = () => {
       {/* Create / Edit Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-800 rounded-3xl p-6 sm:p-8 max-w-lg w-full border border-slate-700 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-slate-800 rounded-3xl p-6 sm:p-8 max-w-2xl w-full border border-slate-700 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-700 pb-3">
               <h3 className="font-bold text-white text-lg">
                 {editingTask ? `Edit Task #${editingTask.taskNumber}` : 'Create New Task Slot'}
@@ -274,14 +278,59 @@ export const TaskManagement: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">Full Description & Details</label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="block text-slate-300 font-bold">Full Description & Details</label>
+                  <button
+                    type="button"
+                    data-testid="toggle-task-info-preview"
+                    onClick={() => setShowPreview((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 transition-colors"
+                  >
+                    {showPreview ? (
+                      <>
+                        <EyeOff className="w-3.5 h-3.5" />
+                        <span>Hide Preview</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Preview Task Info</span>
+                      </>
+                    )}
+                  </button>
+                </div>
                 <textarea
                   value={fullDescription}
                   onChange={(e) => setFullDescription(e.target.value)}
-                  rows={4}
+                  rows={6}
                   required
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white"
+                  placeholder="### Your Mission&#10;Describe the goal...&#10;&#10;### Submission Requirements&#10;- Item 1&#10;- Item 2"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono text-xs"
                 />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Markdown tips: <code className="text-indigo-300">### Heading</code>,{' '}
+                  <code className="text-indigo-300">- Bullet</code>,{' '}
+                  <code className="text-indigo-300">1. Step</code>,{' '}
+                  <code className="text-indigo-300">**Bold**</code>,{' '}
+                  <code className="text-indigo-300">#Hashtag</code>
+                </p>
+
+                {showPreview && (
+                  <div
+                    data-testid="task-info-preview-container"
+                    className="mt-3 p-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-900"
+                  >
+                    <TaskInformationPanel
+                      task={{
+                        _id: editingTask?._id || 'admin-preview',
+                        fullDescription: fullDescription || 'Enter a full description above to preview.',
+                        instructions: editingTask?.instructions || [],
+                        submissionRequirements: editingTask?.submissionRequirements || [],
+                      }}
+                      disablePersistence
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

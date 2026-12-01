@@ -1,5 +1,8 @@
 import dotenv from 'dotenv';
 import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
+import fs from 'fs';
+import path from 'path';
 import { connectDB } from '../config/database';
 import { seedDatabase } from '../scripts/seed';
 import { Ambassador } from '../models/Ambassador';
@@ -12,7 +15,13 @@ import { Application } from '../models/Application';
 import { awardOrDeductPoints } from '../services/pointsService';
 import { processCourseSale } from '../services/salesService';
 import { generateNextSRID } from '../services/sridService';
-import { submitTask } from '../controllers/taskController';
+import { submitTask, getAmbassadorTasks } from '../controllers/taskController';
+import {
+  getAllSubmissionsAdmin,
+  reviewSubmissionAdmin,
+  deleteSubmissionAdmin,
+} from '../controllers/adminController';
+import { requireAdmin } from '../middleware/auth';
 import { preventDuplicateSubmission } from '../routes/taskRoutes';
 
 dotenv.config();
@@ -448,6 +457,258 @@ async function runTests() {
     assert(
       !!concurrentResubmitDoc && concurrentResubmitDoc.resubmissionCount === 2,
       `Concurrent rejected resubmission increments resubmissionCount atomically once (expected 2, found ${concurrentResubmitDoc?.resubmissionCount})`
+    );
+
+    // =========================================================================
+    // R1: Admin Submission Delete (Preserving Points) & Double-Award Guard
+    // =========================================================================
+    const mockControllerCall = (
+      params: Record<string, string> = {},
+      user: any = null,
+      body: any = {},
+      query: Record<string, any> = {}
+    ) => {
+      let statusCode = 200;
+      let responseData: any = null;
+      const req = { params, user, body, query } as any;
+      const res = {
+        status(code: number) {
+          statusCode = code;
+          return this;
+        },
+        json(data: any) {
+          responseData = data;
+          return this;
+        },
+      } as any;
+      return {
+        req,
+        res,
+        getStatus: () => statusCode,
+        getData: () => responseData,
+      };
+    };
+
+    const adminAuthUser = {
+      id: admin!._id.toString(),
+      role: 'admin',
+      email: admin!.email,
+      name: admin!.name,
+    };
+
+    // Test 18: Invalid ObjectId (400), Missing Submission (404), Non-Admin (403)
+    const invalidIdCall = mockControllerCall({ submissionId: 'not-a-valid-id' }, adminAuthUser);
+    await deleteSubmissionAdmin(invalidIdCall.req, invalidIdCall.res);
+    assert(invalidIdCall.getStatus() === 400, 'Delete submission rejects invalid ObjectId with 400');
+
+    const missingId = new mongoose.Types.ObjectId().toString();
+    const missingIdCall = mockControllerCall({ submissionId: missingId }, adminAuthUser);
+    await deleteSubmissionAdmin(missingIdCall.req, missingIdCall.res);
+    assert(missingIdCall.getStatus() === 404, 'Delete submission returns 404 for missing submission');
+
+    const nonAdminCall = mockControllerCall(
+      { submissionId: missingId },
+      { id: testAmb._id.toString(), role: 'ambassador', email: testAmb.email, srid: testAmb.srid }
+    );
+    let nonAdminNextCalled = false;
+    requireAdmin(nonAdminCall.req, nonAdminCall.res, () => {
+      nonAdminNextCalled = true;
+    });
+    assert(
+      !nonAdminNextCalled && nonAdminCall.getStatus() === 403,
+      'Non-admin user is rejected with 403 Forbidden by requireAdmin'
+    );
+
+    // Test 19: Deleting a 'submitted' submission preserves Ambassador points & transactions
+    const ambBeforeSubmittedDel = await Ambassador.findById(testAmb._id).lean();
+    const txCountBeforeSubmittedDel = await PointsTransaction.countDocuments({ ambassadorId: testAmb._id });
+
+    // dupTestTask currently has a 'submitted' submission from Test 17
+    const submittedDoc = await TaskSubmission.findOne({ taskId: dupTestTask._id, ambassadorId: testAmb._id });
+    assert(!!submittedDoc && submittedDoc.status === 'submitted', 'Submitted submission exists prior to delete test');
+
+    const delSubmittedCall = mockControllerCall(
+      { submissionId: submittedDoc!._id.toString() },
+      adminAuthUser
+    );
+    await deleteSubmissionAdmin(delSubmittedCall.req, delSubmittedCall.res);
+    assert(
+      delSubmittedCall.getStatus() === 200 &&
+        delSubmittedCall.getData()?.success === true &&
+        delSubmittedCall.getData()?.data?.deletedSubmissionId === submittedDoc!._id.toString() &&
+        delSubmittedCall.getData()?.data?.preservedAmbassadorPoints === ambBeforeSubmittedDel!.totalPoints,
+      'Deleting submitted submission returns 200 with deletedSubmissionId and preservedAmbassadorPoints'
+    );
+    assert(
+      (await TaskSubmission.findById(submittedDoc!._id)) === null,
+      'Submitted submission record is deleted from database'
+    );
+    const ambAfterSubmittedDel = await Ambassador.findById(testAmb._id).lean();
+    assert(
+      ambAfterSubmittedDel!.totalPoints === ambBeforeSubmittedDel!.totalPoints &&
+        ambAfterSubmittedDel!.currentRank === ambBeforeSubmittedDel!.currentRank &&
+        ambAfterSubmittedDel!.badgeTier === ambBeforeSubmittedDel!.badgeTier &&
+        (await PointsTransaction.countDocuments({ ambassadorId: testAmb._id })) === txCountBeforeSubmittedDel,
+      'Deleting submitted submission leaves Ambassador totalPoints, rank, badgeTier, and PointsTransaction unchanged'
+    );
+
+    // Test 20: Deleting a 'rejected' submission preserves Ambassador points & transactions
+    const rejectedTask = concurrentTask;
+    const rejectCall = mockControllerCall(
+      { submissionId: concurrentResubmitDoc ? (await TaskSubmission.findOne({ taskId: rejectedTask._id, ambassadorId: testAmb._id }))!._id.toString() : '' },
+      adminAuthUser,
+      { action: 'reject', feedback: 'Test rejection before delete' }
+    );
+    await reviewSubmissionAdmin(rejectCall.req, rejectCall.res);
+    assert(rejectCall.getStatus() === 200, 'Submission rejected successfully via reviewSubmissionAdmin');
+
+    const rejectedDoc = await TaskSubmission.findOne({ taskId: rejectedTask._id, ambassadorId: testAmb._id });
+    const ambBeforeRejectedDel = await Ambassador.findById(testAmb._id).lean();
+    const delRejectedCall = mockControllerCall(
+      { submissionId: rejectedDoc!._id.toString() },
+      adminAuthUser
+    );
+    await deleteSubmissionAdmin(delRejectedCall.req, delRejectedCall.res);
+    assert(
+      delRejectedCall.getStatus() === 200 && (await TaskSubmission.findById(rejectedDoc!._id)) === null,
+      'Deleting rejected submission succeeds and removes document'
+    );
+    const ambAfterRejectedDel = await Ambassador.findById(testAmb._id).lean();
+    assert(
+      ambAfterRejectedDel!.totalPoints === ambBeforeRejectedDel!.totalPoints,
+      'Deleting rejected submission leaves Ambassador totalPoints unchanged'
+    );
+
+    // Test 21: Deleting an 'approved' submission (with local upload cleanup + missing-file tolerance) preserves points
+    const uploadsDir = path.resolve(__dirname, '../../uploads');
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+    }
+    const tempUploadFilename = `e2e-delete-test-${Date.now()}.txt`;
+    const tempUploadPath = path.join(uploadsDir, tempUploadFilename);
+    fs.writeFileSync(tempUploadPath, 'temporary test proof');
+
+    await TaskSubmission.updateOne(
+      { _id: submission._id },
+      {
+        $set: {
+          'submissionData.filePaths': [
+            `/uploads/${tempUploadFilename}`,
+            `/uploads/non-existent-${Date.now()}.png`,
+          ],
+        },
+      }
+    );
+
+    const ambBeforeApprovedDel = await Ambassador.findById(testAmb._id).lean();
+    const txsBeforeApprovedDel = await PointsTransaction.find({ ambassadorId: testAmb._id }).lean();
+
+    const delApprovedCall = mockControllerCall(
+      { submissionId: submission._id.toString() },
+      adminAuthUser
+    );
+    await deleteSubmissionAdmin(delApprovedCall.req, delApprovedCall.res);
+    assert(
+      delApprovedCall.getStatus() === 200 &&
+        delApprovedCall.getData()?.success === true &&
+        delApprovedCall.getData()?.data?.preservedAmbassadorPoints === ambBeforeApprovedDel!.totalPoints,
+      'Deleting approved submission returns 200 and reports preservedAmbassadorPoints'
+    );
+    assert(
+      (await TaskSubmission.findById(submission._id)) === null,
+      'Approved submission record is removed from TaskSubmission collection'
+    );
+    assert(
+      !fs.existsSync(tempUploadPath),
+      'Local uploaded file associated with deleted submission is safely unlinked (ignoring ENOENT for missing files)'
+    );
+
+    const ambAfterApprovedDel = await Ambassador.findById(testAmb._id).lean();
+    const txsAfterApprovedDel = await PointsTransaction.find({ ambassadorId: testAmb._id }).lean();
+    assert(
+      ambAfterApprovedDel!.totalPoints === ambBeforeApprovedDel!.totalPoints &&
+        ambAfterApprovedDel!.currentRank === ambBeforeApprovedDel!.currentRank &&
+        ambAfterApprovedDel!.badgeTier === ambBeforeApprovedDel!.badgeTier &&
+        ambAfterApprovedDel!.activitiesCount === ambBeforeApprovedDel!.activitiesCount &&
+        JSON.stringify(ambAfterApprovedDel!.badges) === JSON.stringify(ambBeforeApprovedDel!.badges) &&
+        txsAfterApprovedDel.length === txsBeforeApprovedDel.length,
+      'Deleting approved submission preserves Ambassador totalPoints, currentRank, badgeTier, badges, activitiesCount, and PointsTransaction ledger'
+    );
+
+    // Test 22: Post-delete clean re-submission, getAllSubmissionsAdmin enrichment & Double-Award Guard
+    const tasksAfterDeleteCall = mockControllerCall(
+      {},
+      { id: testAmb._id.toString(), role: 'ambassador', email: testAmb.email, srid: testAmb.srid }
+    );
+    await getAmbassadorTasks(tasksAfterDeleteCall.req, tasksAfterDeleteCall.res);
+    const refreshedTask1 = tasksAfterDeleteCall
+      .getData()
+      ?.tasks?.find((t: any) => t._id.toString() === targetTask._id.toString());
+    assert(
+      !!refreshedTask1 && refreshedTask1.userStatus === 'Not Started' && refreshedTask1.submission === null,
+      'Deleted task resets userStatus to Not Started for clean re-submission'
+    );
+
+    const resubAfterDeleteCall = mockReqRes(
+      targetTask._id.toString(),
+      { id: testAmb._id, srid: testAmb.srid },
+      getValidBodyForTask(targetTask)
+    );
+    await submitTask(resubAfterDeleteCall.req, resubAfterDeleteCall.res);
+    assert(
+      resubAfterDeleteCall.getStatus() === 201 && !!resubAfterDeleteCall.getData()?.submission?._id,
+      'Ambassador can cleanly re-submit task after submission deletion'
+    );
+
+    const adminListCall = mockControllerCall({}, adminAuthUser, {}, { status: 'all' });
+    await getAllSubmissionsAdmin(adminListCall.req, adminListCall.res);
+    const listedSub = adminListCall
+      .getData()
+      ?.submissions?.find(
+        (s: any) => s._id.toString() === resubAfterDeleteCall.getData()?.submission?._id.toString()
+      );
+    assert(
+      !!listedSub &&
+        listedSub.ambassadorId?.totalPoints === ambAfterApprovedDel!.totalPoints &&
+        listedSub.priorTaskPointsAwarded === targetTask.points,
+      `getAllSubmissionsAdmin populates ambassadorId.totalPoints and priorTaskPointsAwarded (${listedSub?.priorTaskPointsAwarded})`
+    );
+
+    // Re-approve WITHOUT customPoints -> Double-Award Guard defaults to 0 points
+    const reapproveGuardCall = mockControllerCall(
+      { submissionId: listedSub._id.toString() },
+      adminAuthUser,
+      { action: 'approve', feedback: 'Re-approved after deletion' }
+    );
+    await reviewSubmissionAdmin(reapproveGuardCall.req, reapproveGuardCall.res);
+    assert(
+      reapproveGuardCall.getStatus() === 200 &&
+        reapproveGuardCall.getData()?.submission?.awardedPoints === 0,
+      'Re-approving re-submitted previously-approved task without customPoints defaults awardedPoints to 0'
+    );
+    const ambAfterGuardedReapprove = await Ambassador.findById(testAmb._id).lean();
+    assert(
+      ambAfterGuardedReapprove!.totalPoints === ambAfterApprovedDel!.totalPoints,
+      'Double-award guard prevents duplicating Ambassador totalPoints on re-approval'
+    );
+
+    // Explicit customPoints override is still honored if admin rejects & re-approves with customPoints
+    await TaskSubmission.updateOne(
+      { _id: listedSub._id },
+      { $set: { status: 'submitted' } }
+    );
+    const reapproveOverrideCall = mockControllerCall(
+      { submissionId: listedSub._id.toString() },
+      adminAuthUser,
+      { action: 'approve', feedback: 'Explicit bonus override', customPoints: 25 }
+    );
+    await reviewSubmissionAdmin(reapproveOverrideCall.req, reapproveOverrideCall.res);
+    const ambAfterOverride = await Ambassador.findById(testAmb._id).lean();
+    assert(
+      reapproveOverrideCall.getStatus() === 200 &&
+        reapproveOverrideCall.getData()?.submission?.awardedPoints === 25 &&
+        ambAfterOverride!.totalPoints === ambAfterApprovedDel!.totalPoints + 25,
+      'Explicit customPoints override is still honored when re-approving'
     );
 
     // Clean up test records

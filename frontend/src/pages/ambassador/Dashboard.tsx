@@ -186,6 +186,7 @@ export const Dashboard: React.FC = () => {
       {/* Task Submission / Detail Modal */}
       {selectedTask && (
         <TaskSubmissionModal
+          key={selectedTask._id}
           task={selectedTask}
           onClose={() => setSelectedTask(null)}
           onSuccess={fetchData}

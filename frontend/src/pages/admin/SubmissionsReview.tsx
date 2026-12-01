@@ -18,6 +18,10 @@ import {
   Sparkles,
   RefreshCw,
   Image as ImageIcon,
+  Trash2,
+  AlertTriangle,
+  ShieldCheck,
+  X,
 } from 'lucide-react';
 import { getTaskSubmissionType } from '../../components/TaskSubmissionModal';
 import { VideoPreviewModal } from '../../components/VideoPreviewModal';
@@ -38,11 +42,18 @@ export const SubmissionsReview: React.FC = () => {
   } | null>(null);
   const [reviewAction, setReviewAction] = useState<'approve' | 'reject'>('approve');
   const [feedback, setFeedback] = useState('');
-  const [customPoints, setCustomPoints] = useState<number | undefined>(undefined);
+  const [customPoints, setCustomPoints] = useState<string>('');
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
-  const fetchSubmissions = async () => {
-    setLoading(true);
+  // Delete confirmation modal
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [deletingSubmission, setDeletingSubmission] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [actionBanner, setActionBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const fetchSubmissions = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await adminAPI.getSubmissions({ status: statusFilter });
       if (res.data.success) {
@@ -51,7 +62,7 @@ export const SubmissionsReview: React.FC = () => {
     } catch (err) {
       console.error('Failed to load submissions:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -62,12 +73,14 @@ export const SubmissionsReview: React.FC = () => {
   const handleOpenReview = (sub: any, action: 'approve' | 'reject') => {
     setSelectedSub(sub);
     setReviewAction(action);
+    setReviewError(null);
     setFeedback(
       action === 'approve'
         ? 'Great work! Task submission verified and approved.'
         : ''
     );
-    setCustomPoints(sub.taskId?.points || 150);
+    const hasPriorPoints = Number(sub.priorTaskPointsAwarded || 0) > 0 && sub.status !== 'approved';
+    setCustomPoints(hasPriorPoints ? '0' : String(sub.taskId?.points ?? 150));
   };
 
   const handleConfirmReview = async (e: React.FormEvent) => {
@@ -75,28 +88,62 @@ export const SubmissionsReview: React.FC = () => {
     if (!selectedSub) return;
 
     if (reviewAction === 'reject' && !feedback.trim()) {
-      alert('Please provide a constructive rejection reason so the ambassador knows what to fix.');
+      setReviewError('Please provide a constructive rejection reason so the ambassador knows what to fix.');
       return;
     }
 
     setSubmittingReview(true);
+    setReviewError(null);
 
     try {
+      const parsedPoints = customPoints.trim() === '' ? 0 : Number(customPoints);
       const res = await adminAPI.reviewSubmission(selectedSub._id, {
         action: reviewAction,
         feedback: feedback.trim(),
-        customPoints: reviewAction === 'approve' ? customPoints : 0,
+        customPoints: reviewAction === 'approve' ? parsedPoints : 0,
       });
 
       if (res.data.success) {
-        alert(res.data.message);
+        setActionBanner({ type: 'success', message: res.data.message });
         setSelectedSub(null);
-        fetchSubmissions();
+        fetchSubmissions(true);
+      } else {
+        setReviewError(res.data.message || 'Error processing review.');
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Error processing review.');
+      setReviewError(err.response?.data?.message || 'Error processing review.');
     } finally {
       setSubmittingReview(false);
+    }
+  };
+
+  const handleOpenDelete = (sub: any) => {
+    setDeleteTarget(sub);
+    setDeleteError(null);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deletingSubmission) return;
+    setDeletingSubmission(true);
+    setDeleteError(null);
+
+    try {
+      const res = await adminAPI.deleteSubmission(deleteTarget._id);
+      if (res.data.success) {
+        setSubmissions((prev) => prev.filter((item) => item._id !== deleteTarget._id));
+        setActionBanner({
+          type: 'success',
+          message: res.data.message || 'Submission deleted successfully. Ambassador points preserved.',
+        });
+        setDeleteTarget(null);
+        fetchSubmissions(true);
+      } else {
+        setDeleteError(res.data.message || 'Failed to delete submission.');
+      }
+    } catch (err: any) {
+      setDeleteError(err.response?.data?.message || 'Failed to delete submission. Please try again.');
+    } finally {
+      setDeletingSubmission(false);
     }
   };
 
@@ -129,7 +176,7 @@ export const SubmissionsReview: React.FC = () => {
           </select>
 
           <button
-            onClick={fetchSubmissions}
+            onClick={() => fetchSubmissions()}
             className="p-2.5 rounded-2xl bg-slate-700/60 hover:bg-slate-700 text-slate-300 hover:text-white transition-all"
             title="Refresh submissions"
           >
@@ -137,6 +184,36 @@ export const SubmissionsReview: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Action Feedback Banner */}
+      {actionBanner && (
+        <div
+          role="status"
+          data-testid="submissions-action-banner"
+          className={`px-4 py-3 rounded-2xl border flex items-center justify-between gap-3 text-xs font-semibold ${
+            actionBanner.type === 'success'
+              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-200'
+              : 'bg-red-500/15 border-red-500/30 text-red-200'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {actionBanner.type === 'success' ? (
+              <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+            )}
+            <span className="break-words">{actionBanner.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionBanner(null)}
+            className="p-1 rounded-lg hover:bg-white/10 text-slate-300 shrink-0"
+            aria-label="Dismiss notification"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Submissions List */}
       <div className="space-y-4">
@@ -172,6 +249,14 @@ export const SubmissionsReview: React.FC = () => {
                       <span className="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
                         {sub.srid || amb?.srid}
                       </span>
+                      {typeof amb?.totalPoints === 'number' && (
+                        <span
+                          data-testid={`ambassador-saved-points-${sub._id}`}
+                          className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                        >
+                          Saved Points: {amb.totalPoints.toLocaleString()} pts
+                        </span>
+                      )}
                       {amb?.college && (
                         <span className="text-xs text-slate-400">
                           • {amb.college}
@@ -205,6 +290,15 @@ export const SubmissionsReview: React.FC = () => {
                       <span className="px-2 py-0.5 rounded-md font-bold bg-amber-500/20 text-amber-300 text-[11px]">
                         +{task?.points || 150} pts
                       </span>
+                      {Number(sub.priorTaskPointsAwarded || 0) > 0 && sub.status !== 'approved' && (
+                        <span
+                          data-testid={`prior-points-warning-${sub._id}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                        >
+                          <AlertTriangle className="w-3 h-3 shrink-0" />
+                          Prior points already awarded for this task (+{sub.priorTaskPointsAwarded} pts)
+                        </span>
+                      )}
 
                       {/* Ambassador's Public Social Links */}
                       {(amb?.linkedinUrl || amb?.instagramUrl) && (
@@ -252,7 +346,7 @@ export const SubmissionsReview: React.FC = () => {
                       {sub.status === 'rejected' && <XCircle className="w-3.5 h-3.5" />}
                       {sub.status === 'submitted' && <Clock className="w-3.5 h-3.5" />}
                       {sub.status === 'approved'
-                        ? `APPROVED (+${sub.awardedPoints || task?.points || 0} pts)`
+                        ? `APPROVED (+${sub.awardedPoints ?? task?.points ?? 0} pts)`
                         : sub.status.toUpperCase()}
                     </span>
                     <span className="text-xs text-slate-500 font-mono">
@@ -653,8 +747,18 @@ export const SubmissionsReview: React.FC = () => {
                 </div>
 
                 {/* Review Actions */}
-                <div className="flex items-center justify-end gap-3 pt-2">
+                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
                   <button
+                    type="button"
+                    data-testid={`delete-submission-${sub._id}`}
+                    onClick={() => handleOpenDelete(sub)}
+                    className="px-4 py-2 rounded-2xl text-xs font-bold bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 border border-rose-500/30 transition-all flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleOpenReview(sub, 'reject')}
                     className="px-4 py-2 rounded-2xl text-xs font-bold bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-500/30 transition-all flex items-center gap-1.5"
                   >
@@ -662,6 +766,7 @@ export const SubmissionsReview: React.FC = () => {
                     <span>{sub.status === 'rejected' ? 'Update Rejection Feedback' : 'Reject with Feedback'}</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleOpenReview(sub, 'approve')}
                     className="px-5 py-2 rounded-2xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5"
                   >
@@ -708,6 +813,13 @@ export const SubmissionsReview: React.FC = () => {
                 : `Specify actionable rejection feedback so ${selectedSub.ambassadorId?.name || 'Ambassador'} can correct their submission and resubmit.`}
             </p>
 
+            {reviewError && (
+              <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-200 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <span>{reviewError}</span>
+              </div>
+            )}
+
             <form onSubmit={handleConfirmReview} className="space-y-4 text-xs">
               {reviewAction === 'approve' && (
                 <div>
@@ -717,14 +829,23 @@ export const SubmissionsReview: React.FC = () => {
                   <input
                     type="number"
                     value={customPoints}
-                    onChange={(e) => setCustomPoints(Number(e.target.value))}
+                    onChange={(e) => setCustomPoints(e.target.value)}
                     required
                     min={0}
                     className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-amber-400 font-mono font-bold text-sm focus:border-amber-500 outline-none"
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Default task reward is {selectedSub.taskId?.points || 150} points.
-                  </p>
+                  {Number(selectedSub.priorTaskPointsAwarded || 0) > 0 && selectedSub.status !== 'approved' ? (
+                    <p className="text-[11px] text-amber-300 mt-1.5 flex items-start gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>
+                        Prior task points (+{selectedSub.priorTaskPointsAwarded} pts) were already awarded for this task. Defaulted to 0 pts to prevent duplicate awards (you may override if intentional).
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Default task reward is {selectedSub.taskId?.points || 150} points.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -750,14 +871,15 @@ export const SubmissionsReview: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSelectedSub(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white transition-colors"
+                  disabled={submittingReview}
+                  className="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white transition-colors disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submittingReview}
-                  className={`px-5 py-2 rounded-xl font-bold text-white shadow-md transition-all ${
+                  className={`px-5 py-2 rounded-xl font-bold text-white shadow-md transition-all disabled:opacity-50 ${
                     reviewAction === 'approve'
                       ? 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/30'
                       : 'bg-red-600 hover:bg-red-500 shadow-red-600/30'
@@ -766,11 +888,99 @@ export const SubmissionsReview: React.FC = () => {
                   {submittingReview
                     ? 'Processing...'
                     : reviewAction === 'approve'
-                    ? `Confirm & Award ${customPoints || 0} pts`
+                    ? `Confirm & Award ${Number(customPoints || 0)} pts`
                     : 'Confirm Rejection'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="delete-submission-modal"
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="bg-slate-800 rounded-3xl p-6 sm:p-8 max-w-lg w-full border border-slate-700 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-extrabold text-white text-lg flex items-center gap-2">
+                <Trash2 className="w-5 h-5 text-rose-400 shrink-0" />
+                <span>Delete Task Submission?</span>
+              </h3>
+              <span className="text-xs font-mono text-indigo-400 font-bold">
+                {deleteTarget.srid || deleteTarget.ambassadorId?.srid}
+              </span>
+            </div>
+
+            <div className="bg-slate-900/90 rounded-2xl p-4 border border-slate-700/80 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-slate-400">Ambassador:</span>
+                <span className="font-bold text-white">
+                  {deleteTarget.ambassadorId?.name || 'Ambassador'} ({deleteTarget.srid || deleteTarget.ambassadorId?.srid})
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-slate-400">Task:</span>
+                <span className="font-semibold text-slate-200 text-right">
+                  Task #{deleteTarget.taskId?.taskNumber || '?'}: {deleteTarget.taskId?.title || 'Task'}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-slate-400">Current Status:</span>
+                <span className="font-bold uppercase text-amber-300">{deleteTarget.status}</span>
+              </div>
+              {typeof deleteTarget.ambassadorId?.totalPoints === 'number' && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-slate-400">Ambassador Saved Points:</span>
+                  <span className="font-bold text-emerald-300">
+                    {deleteTarget.ambassadorId.totalPoints.toLocaleString()} pts
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-xs flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <span>
+                Deleting this submission removes only the submission record. The ambassador&apos;s saved points and points history will remain completely unchanged.
+              </span>
+            </div>
+
+            {deleteError && (
+              <div
+                data-testid="delete-submission-error"
+                className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-200 text-xs flex items-center gap-2"
+              >
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <span>{deleteError}</span>
+              </div>
+            )}
+
+            <div className="pt-2 flex justify-end gap-2.5 text-xs">
+              <button
+                type="button"
+                data-testid="cancel-delete-submission"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deletingSubmission}
+                className="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-semibold transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-delete-submission"
+                onClick={handleConfirmDelete}
+                disabled={deletingSubmission}
+                className="px-5 py-2 rounded-xl font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-md shadow-rose-600/30 transition-all disabled:opacity-50 flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{deletingSubmission ? 'Deleting...' : 'Confirm Delete'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

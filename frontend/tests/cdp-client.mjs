@@ -245,7 +245,12 @@ export class CdpBrowser {
       if (msg.method === 'Fetch.requestPaused') {
         const { requestId, request } = msg.params;
         try {
-          const mockData = handleMockApiRequest(request.url);
+          const mockData = handleMockApiRequest(
+            request.url,
+            request.method,
+            request.postData,
+            request.headers
+          );
           const body = JSON.stringify(mockData);
           const base64Body = Buffer.from(body).toString('base64');
           await session.send('Fetch.fulfillRequest', {

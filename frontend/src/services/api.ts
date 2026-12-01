@@ -103,6 +103,7 @@ export const adminAPI = {
   deleteTask: (id: string) => api.delete(`/admin/tasks/${id}`),
   getSubmissions: (params?: any) => api.get('/admin/submissions', { params }),
   reviewSubmission: (id: string, data: any) => api.post(`/admin/submissions/${id}/review`, data),
+  deleteSubmission: (id: string) => api.delete(`/admin/submissions/${id}`),
   getSales: (params?: any) => api.get('/admin/sales', { params }),
   updateSaleCommission: (id: string, data: any) => api.put(`/admin/sales/${id}/commission`, data),
   getCommissionSettings: () => api.get('/admin/settings/commission'),

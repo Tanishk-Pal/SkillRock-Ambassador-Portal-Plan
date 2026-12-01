@@ -15,6 +15,7 @@ import {
   deleteTaskAdmin,
   getAllSubmissionsAdmin,
   reviewSubmissionAdmin,
+  deleteSubmissionAdmin,
   getAllSalesAdmin,
   updateSaleCommissionStatus,
   getRewardTiersAdmin,
@@ -53,6 +54,7 @@ router.delete('/tasks/:id', deleteTaskAdmin);
 // Submission Reviews
 router.get('/submissions', getAllSubmissionsAdmin);
 router.post('/submissions/:submissionId/review', reviewSubmissionAdmin);
+router.delete('/submissions/:submissionId', deleteSubmissionAdmin);
 
 // Sales & Commission
 router.get('/sales', getAllSalesAdmin);

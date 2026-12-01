@@ -1,4 +1,7 @@
 import { Request, Response } from 'express';
+import mongoose from 'mongoose';
+import fs from 'fs';
+import path from 'path';
 import bcrypt from 'bcryptjs';
 import { Ambassador } from '../models/Ambassador';
 import { Application } from '../models/Application';
@@ -495,19 +498,60 @@ export const getAllSubmissionsAdmin = async (req: Request, res: Response) => {
 
     const submissions = await TaskSubmission.find(filter)
       .populate('taskId', 'title points taskNumber category submissionType')
-      .populate('ambassadorId', 'name email college srid avatar linkedin instagram')
+      .populate('ambassadorId', 'name email srid college campus collegeName avatar linkedin instagram totalPoints')
       .sort({ createdAt: -1 })
       .lean();
 
-    // Attach verified sales data for each ambassador if available
+    // Lookup prior task_completion points awarded per (ambassadorId, taskId)
+    const ambassadorIds = Array.from(
+      new Set(
+        submissions
+          .map((sub: any) => sub.ambassadorId?._id?.toString() || sub.ambassadorId?.toString())
+          .filter(Boolean)
+      )
+    );
+    const taskIds = Array.from(
+      new Set(
+        submissions
+          .map((sub: any) => sub.taskId?._id?.toString() || sub.taskId?.toString())
+          .filter(Boolean)
+      )
+    );
+
+    const priorTxMap = new Map<string, number>();
+    if (ambassadorIds.length > 0 && taskIds.length > 0) {
+      const priorTxs = await PointsTransaction.find({
+        type: 'task_completion',
+        ambassadorId: { $in: ambassadorIds },
+        relatedTaskId: { $in: taskIds },
+      })
+        .select('ambassadorId relatedTaskId amount')
+        .lean();
+
+      for (const tx of priorTxs) {
+        const aId = tx.ambassadorId?.toString();
+        const tId = tx.relatedTaskId?.toString();
+        if (aId && tId) {
+          const key = `${aId}:${tId}`;
+          priorTxMap.set(key, (priorTxMap.get(key) || 0) + (Number(tx.amount) || 0));
+        }
+      }
+    }
+
+    // Attach verified sales data and prior task points info for each submission
     const populatedSubmissions = await Promise.all(
       submissions.map(async (sub: any) => {
         const sales = await CourseSale.find({ srid: sub.srid, paymentStatus: 'paid' }).lean();
         const totalSalesRevenue = sales.reduce((acc, s) => acc + s.coursePrice, 0);
         const totalCommission = sales.reduce((acc, s) => acc + s.commissionAmount, 0);
 
+        const aId = sub.ambassadorId?._id?.toString() || sub.ambassadorId?.toString();
+        const tId = sub.taskId?._id?.toString() || sub.taskId?.toString();
+        const priorTaskPointsAwarded = aId && tId ? priorTxMap.get(`${aId}:${tId}`) || 0 : 0;
+
         return {
           ...sub,
+          priorTaskPointsAwarded,
           verifiedSalesSummary: {
             totalPaidOrders: sales.length,
             totalRevenue: totalSalesRevenue,
@@ -527,6 +571,10 @@ export const reviewSubmissionAdmin = async (req: Request, res: Response) => {
   try {
     const { submissionId } = req.params;
     const { action, feedback, customPoints } = req.body; // action: 'approve' | 'reject'
+
+    if (!submissionId || !mongoose.Types.ObjectId.isValid(submissionId)) {
+      return res.status(400).json({ success: false, message: 'Invalid submission ID.' });
+    }
 
     if (!action || !['approve', 'reject'].includes(action)) {
       return res.status(400).json({ success: false, message: "Action must be 'approve' or 'reject'." });
@@ -549,9 +597,29 @@ export const reviewSubmissionAdmin = async (req: Request, res: Response) => {
     }
 
     const task: any = submission.taskId;
-    const pointsToAward = customPoints !== undefined ? Number(customPoints) : task ? task.points : 500;
 
     if (action === 'approve') {
+      const hasCustomPoints = customPoints !== undefined && customPoints !== null && customPoints !== '';
+      const priorTaskTx = task?._id
+        ? await PointsTransaction.exists({
+            ambassadorId: submission.ambassadorId,
+            relatedTaskId: task._id,
+            type: 'task_completion',
+          })
+        : null;
+
+      const pointsToAward = hasCustomPoints
+        ? Number(customPoints)
+        : priorTaskTx
+        ? 0
+        : task
+        ? task.points
+        : 500;
+
+      if (!Number.isFinite(pointsToAward) || pointsToAward < 0) {
+        return res.status(400).json({ success: false, message: 'Points to award must be a valid non-negative number.' });
+      }
+
       submission.status = 'approved';
       submission.awardedPoints = pointsToAward;
       submission.adminFeedback = feedback ? feedback.trim() : 'Great work! Task submission verified & approved.';
@@ -559,20 +627,27 @@ export const reviewSubmissionAdmin = async (req: Request, res: Response) => {
       submission.reviewedAt = new Date();
       await submission.save();
 
-      // Award points atomically
-      await awardOrDeductPoints({
-        ambassadorId: submission.ambassadorId,
-        amount: pointsToAward,
-        type: 'task_completion',
-        reason: `Completed Task #${task?.taskNumber || ''}: ${task?.title || 'Monthly Task'}`,
-        relatedTaskId: task?._id,
-        relatedSubmissionId: submission._id,
-        adminId: req.user!.id,
-      });
+      if (pointsToAward > 0) {
+        // Award points atomically
+        await awardOrDeductPoints({
+          ambassadorId: submission.ambassadorId,
+          amount: pointsToAward,
+          type: 'task_completion',
+          reason: `Completed Task #${task?.taskNumber || ''}: ${task?.title || 'Monthly Task'}`,
+          relatedTaskId: task?._id,
+          relatedSubmissionId: submission._id,
+          adminId: req.user!.id,
+        });
+      }
+
+      const message =
+        !hasCustomPoints && priorTaskTx
+          ? 'Submission approved with 0 points awarded (prior task completion points already awarded for this task).'
+          : `Submission approved and ${pointsToAward} points awarded!`;
 
       return res.json({
         success: true,
-        message: `Submission approved and ${pointsToAward} points awarded!`,
+        message,
         submission,
       });
     } else {
@@ -591,6 +666,62 @@ export const reviewSubmissionAdmin = async (req: Request, res: Response) => {
     }
   } catch (error: any) {
     console.error('Review submission error:', error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const deleteSubmissionAdmin = async (req: Request, res: Response) => {
+  try {
+    const { submissionId } = req.params;
+
+    if (!submissionId || !mongoose.Types.ObjectId.isValid(submissionId)) {
+      return res.status(400).json({ success: false, message: 'Invalid submission ID.' });
+    }
+
+    const submission = await TaskSubmission.findById(submissionId);
+    if (!submission) {
+      return res.status(404).json({ success: false, message: 'Submission not found.' });
+    }
+
+    // Read ambassador's saved points without modifying Ambassador or PointsTransaction
+    const ambassador = await Ambassador.findById(submission.ambassadorId).select('totalPoints').lean();
+
+    await TaskSubmission.findByIdAndDelete(submissionId);
+
+    // Best-effort cleanup of local uploaded proof files without ever failing deletion
+    const filePaths = Array.isArray(submission.submissionData?.filePaths)
+      ? submission.submissionData.filePaths
+      : [];
+    if (filePaths.length > 0) {
+      const uploadsRoot = path.resolve(__dirname, '../../uploads');
+      await Promise.all(
+        filePaths.map(async (fp: unknown) => {
+          if (typeof fp !== 'string' || !fp.trim()) return;
+          const fileName = path.basename(fp.trim());
+          if (!fileName || fileName === '.' || fileName === '..') return;
+          const resolvedTarget = path.resolve(uploadsRoot, fileName);
+          if (!resolvedTarget.startsWith(uploadsRoot + path.sep)) return;
+          try {
+            await fs.promises.unlink(resolvedTarget);
+          } catch (unlinkErr: any) {
+            if (unlinkErr?.code !== 'ENOENT') {
+              console.warn('[DeleteSubmission] Failed to unlink upload file:', resolvedTarget, unlinkErr?.message);
+            }
+          }
+        })
+      );
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Submission deleted successfully. Ambassador points preserved.',
+      data: {
+        deletedSubmissionId: submissionId,
+        preservedAmbassadorPoints: ambassador?.totalPoints ?? null,
+      },
+    });
+  } catch (error: any) {
+    console.error('Delete submission error:', error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };

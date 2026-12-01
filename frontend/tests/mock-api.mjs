@@ -1,6 +1,14 @@
 // frontend/tests/mock-api.mjs
 // Authoritative mock API responses for E2E responsive testing
 
+export const mockAdminUser = {
+  id: 'admin-1',
+  _id: 'admin-1',
+  name: 'SkillRock Admin',
+  email: 'admin@skillrock.in',
+  role: 'admin',
+};
+
 export const mockAmbassadorUser = {
   id: 'amb-1',
   _id: 'amb-1',
@@ -111,6 +119,88 @@ export const mockTasks = [
       submittedAt: '2026-11-05T12:00:00.000Z',
       resubmissionCount: 0,
     },
+  },
+  {
+    _id: 'task-103',
+    taskNumber: 3,
+    title: 'SkillRock Affiliate & Earn Challenge',
+    category: 'Campus Leadership',
+    submissionType: 'affiliate_sales',
+    briefMonth: 'November 2026',
+    shortDescription: '### Promote SkillRock **courses** to peers and earn 250 bonus points.',
+    fullDescription: [
+      '**Full Description**',
+      '',
+      '### Your Mission',
+      'Promote SkillRock flagship courses across your campus network using your SRID referral code.',
+      '',
+      '### What You Need to Do',
+      '1. Share course links from https://skillrock.onrender.com/ with interested peers.',
+      '2. Host a short demo or 1-on-1 walkthrough for interested students.',
+      '3. Track your attributed orders on your dashboard.',
+      '',
+      '### Submission Requirements',
+      '- Number of courses promoted and sales generated.',
+      '- List of course names shared with your campus network.',
+      '- Promotional post URLs (if shared on social media).',
+      '',
+      '### Points & Rewards',
+      '- 1 verified course sale = **250 points** + 20% commission.',
+      '',
+      '### Important Guidelines',
+      '- Only genuine paid student enrolments count toward rewards.',
+      '',
+      '**One genuine sale. 250 points. Real impact.**',
+    ].join('\n'),
+    instructions: ['Stale seed instruction should not appear when Markdown exists'],
+    points: 250,
+    deadline: '2026-12-15T23:59:59.000Z',
+    isMandatory: false,
+    allowedSubmissionTypes: ['text', 'url', 'image'],
+    submissionRequirements: ['Stale seed requirement should not appear when Markdown exists'],
+    status: 'active',
+    userStatus: 'Not Started',
+    submission: null,
+  },
+  {
+    _id: 'task-104',
+    taskNumber: 4,
+    title: 'SkillRock Ambassador Monthly Highlight',
+    category: 'Monthly Highlights',
+    submissionType: 'monthly_highlight',
+    briefMonth: 'November 2026',
+    shortDescription: 'Publish a LinkedIn carousel reflecting on your ambassador journey.',
+    fullDescription: [
+      '# 🌟 SkillRock Ambassador Monthly Highlight',
+      '### Share Your Journey, Growth & Impact',
+      'Reflect on your campus leadership milestones this month.',
+      '',
+      '## 🎯 What Your Content Should Include',
+      '**1. Your Ambassador Journey**',
+      '- Key workshops or peer sessions hosted at your college.',
+      '*Only mention authentic student feedback and real metrics.*',
+      '',
+      '## 📢 Publishing Requirements',
+      '- Publish publicly on LinkedIn and link https://skillrock.onrender.com/ in your post.',
+      '**Suggested hashtags:**',
+      '#SkillRock #StudentAmbassador #Leadership #StudentCommunity',
+      '',
+      '## 📤 Submission Requirements',
+      '- **LinkedIn Post URL (Required):** Direct link to your live post.',
+      '- **Google Drive Carousel PDF (Optional):** Backup PDF slides.',
+      '',
+      '## 🔍 Review & Approval',
+      '- Evaluated on storytelling clarity, visual polish, and engagement.',
+    ].join('\n'),
+    instructions: [],
+    points: 150,
+    deadline: '2026-12-20T23:59:59.000Z',
+    isMandatory: true,
+    allowedSubmissionTypes: ['url', 'document'],
+    submissionRequirements: [],
+    status: 'active',
+    userStatus: 'Not Started',
+    submission: null,
   },
 ];
 
@@ -268,17 +358,203 @@ export const mockSales = {
   },
 };
 
-export function handleMockApiRequest(url) {
-  const pathname = new URL(url).pathname;
+const createInitialMockSubmissions = () => [
+  {
+    _id: 'sub-approved-102',
+    taskId: {
+      _id: 'task-102',
+      taskNumber: 2,
+      title: 'Peer Course Trial Feedback',
+      category: 'Product Trials',
+      submissionType: 'custom',
+      points: 200,
+    },
+    ambassadorId: {
+      _id: 'amb-1',
+      name: 'Sarah Connor',
+      email: 'sarah@skillrock.com',
+      srid: 'SR1001',
+      college: 'Stanford University',
+      totalPoints: 2450,
+    },
+    srid: 'SR1001',
+    submissionData: {
+      textResponse: '5 peer interviews completed with positive feedback on Python quizzes.',
+      links: ['https://drive.google.com/file/d/peer-feedback/view'],
+    },
+    status: 'approved',
+    awardedPoints: 200,
+    priorTaskPointsAwarded: 200,
+    adminFeedback: 'Great peer survey summary!',
+    submittedAt: '2026-11-05T12:00:00.000Z',
+    resubmissionCount: 0,
+    verifiedSalesSummary: { totalPaidOrders: 0, totalRevenue: 0, totalCommission: 0 },
+  },
+  {
+    _id: 'sub-submitted-103',
+    taskId: {
+      _id: 'task-103',
+      taskNumber: 3,
+      title: 'SkillRock Affiliate & Earn Challenge',
+      category: 'Campus Leadership',
+      submissionType: 'affiliate_sales',
+      points: 250,
+    },
+    ambassadorId: {
+      _id: 'amb-1',
+      name: 'Sarah Connor',
+      email: 'sarah@skillrock.com',
+      srid: 'SR1001',
+      college: 'Stanford University',
+      totalPoints: 2450,
+    },
+    srid: 'SR1001',
+    submissionData: {
+      coursesPromotedCount: 3,
+      salesGeneratedCount: 2,
+      courseNames: 'Applied Python, Web Engineering',
+      promotionalUrls: ['https://linkedin.com/posts/sarah-affiliate'],
+    },
+    status: 'submitted',
+    awardedPoints: 0,
+    priorTaskPointsAwarded: 0,
+    submittedAt: '2026-11-06T10:30:00.000Z',
+    resubmissionCount: 0,
+    verifiedSalesSummary: { totalPaidOrders: 2, totalRevenue: 11998, totalCommission: 1800 },
+  },
+  {
+    _id: 'sub-rejected-104',
+    taskId: {
+      _id: 'task-104',
+      taskNumber: 4,
+      title: 'SkillRock Ambassador Monthly Highlight',
+      category: 'Monthly Highlights',
+      submissionType: 'monthly_highlight',
+      points: 150,
+    },
+    ambassadorId: {
+      _id: 'amb-1',
+      name: 'Sarah Connor',
+      email: 'sarah@skillrock.com',
+      srid: 'SR1001',
+      college: 'Stanford University',
+      totalPoints: 2450,
+    },
+    srid: 'SR1001',
+    submissionData: {
+      linkedinPostUrl: 'https://linkedin.com/posts/sarah-highlight',
+    },
+    status: 'rejected',
+    awardedPoints: 0,
+    priorTaskPointsAwarded: 150,
+    adminFeedback: 'Please update post visibility to Public.',
+    submittedAt: '2026-11-07T09:15:00.000Z',
+    resubmissionCount: 1,
+    verifiedSalesSummary: { totalPaidOrders: 0, totalRevenue: 0, totalCommission: 0 },
+  },
+];
+
+let mockSubmissionsState = createInitialMockSubmissions();
+
+export function resetMockState() {
+  mockSubmissionsState = createInitialMockSubmissions();
+  mockAmbassadorUser.totalPoints = 2450;
+  mockDashboardData.ambassador.totalPoints = 2450;
+  mockPointsHistory.totalPoints = 2450;
+}
+
+export function handleMockApiRequest(url, method = 'GET', postData = null, headers = {}) {
+  const parsedUrl = new URL(url);
+  const pathname = parsedUrl.pathname;
+  const upperMethod = String(method || 'GET').toUpperCase();
+  const authHeader = String(headers?.Authorization || headers?.authorization || '');
+  const isAdminToken = authHeader.includes('mock-admin-token');
 
   if (pathname.includes('/auth/me')) {
-    return { success: true, user: mockAmbassadorUser };
+    return { success: true, user: isAdminToken ? mockAdminUser : mockAmbassadorUser };
   }
   if (pathname.includes('/ambassador/dashboard')) {
     return { success: true, dashboard: mockDashboardData };
   }
-  if (pathname.includes('/tasks')) {
+  if (pathname.includes('/admin/submissions')) {
+    const deleteMatch = pathname.match(/\/admin\/submissions\/([^/]+)$/);
+    if (upperMethod === 'DELETE' && deleteMatch) {
+      const targetId = deleteMatch[1];
+      const existing = mockSubmissionsState.find((s) => s._id === targetId);
+      if (!existing) {
+        return { success: false, message: 'Submission not found.' };
+      }
+      mockSubmissionsState = mockSubmissionsState.filter((s) => s._id !== targetId);
+      return {
+        success: true,
+        message: 'Submission deleted successfully. Ambassador points preserved.',
+        data: {
+          deletedSubmissionId: targetId,
+          preservedAmbassadorPoints: mockAmbassadorUser.totalPoints,
+        },
+      };
+    }
+
+    const reviewMatch = pathname.match(/\/admin\/submissions\/([^/]+)\/review$/);
+    if (upperMethod === 'POST' && reviewMatch) {
+      const targetId = reviewMatch[1];
+      let body = {};
+      try {
+        body = postData ? JSON.parse(postData) : {};
+      } catch {}
+      mockSubmissionsState = mockSubmissionsState.map((s) => {
+        if (s._id !== targetId) return s;
+        if (body.action === 'approve') {
+          const pts = body.customPoints !== undefined ? Number(body.customPoints) : s.taskId?.points || 150;
+          return { ...s, status: 'approved', awardedPoints: pts, adminFeedback: body.feedback || '' };
+        }
+        return { ...s, status: 'rejected', awardedPoints: 0, adminFeedback: body.feedback || '' };
+      });
+      return { success: true, message: 'Submission review processed.' };
+    }
+
+    const statusParam = parsedUrl.searchParams.get('status');
+    const filtered =
+      statusParam && statusParam !== 'all'
+        ? mockSubmissionsState.filter((s) => s.status === statusParam)
+        : mockSubmissionsState;
+    return { success: true, submissions: filtered };
+  }
+  if (pathname.includes('/admin/tasks')) {
     return { success: true, tasks: mockTasks };
+  }
+  if (pathname.includes('/admin/dashboard')) {
+    return {
+      success: true,
+      stats: {
+        totalAmbassadors: 42,
+        activeAmbassadors: 38,
+        totalPointsAwarded: 84000,
+        totalRevenue: 350000,
+        ambassadors: { total: 42, active: 38, pendingApplicants: 5 },
+        tasks: { total: mockTasks.length, active: mockTasks.length },
+        submissions: {
+          total: mockSubmissionsState.length,
+          pending: mockSubmissionsState.filter((s) => s.status === 'submitted').length,
+          approved: mockSubmissionsState.filter((s) => s.status === 'approved').length,
+        },
+        sales: { totalCount: 15, totalRevenue: 350000, commissionPayable: 12000 },
+        topAmbassadors: mockLeaderboard.slice(0, 3),
+      },
+    };
+  }
+  if (pathname.includes('/tasks')) {
+    // Sync task userStatus/submission dynamically if mock submission was deleted
+    const syncedTasks = mockTasks.map((t) => {
+      if (t._id === 'task-102') {
+        const sub = mockSubmissionsState.find((s) => s.taskId?._id === 'task-102');
+        if (!sub) {
+          return { ...t, userStatus: 'Not Started', submission: null };
+        }
+      }
+      return t;
+    });
+    return { success: true, tasks: syncedTasks };
   }
   if (pathname.includes('/rewards')) {
     return { success: true, tiers: mockRewards, rewards: mockRewards };
@@ -299,17 +575,6 @@ export function handleMockApiRequest(url) {
   }
   if (pathname.includes('/ambassador/profile')) {
     return { success: true, user: mockAmbassadorUser };
-  }
-  if (pathname.includes('/admin/dashboard')) {
-    return {
-      success: true,
-      stats: {
-        totalAmbassadors: 42,
-        activeAmbassadors: 38,
-        totalPointsAwarded: 84000,
-        totalRevenue: 350000,
-      },
-    };
   }
 
   // Fallback for any other API route

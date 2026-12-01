@@ -1,6 +1,7 @@
 import React from 'react';
 import { Target, Video, MapPin, BookOpen, CheckCircle, Clock, AlertCircle } from 'lucide-react';
 import { Task } from '../types';
+import { stripMarkdownText } from '../utils/taskDescriptionParser';
 
 interface TaskCardProps {
   task: Task;
@@ -105,7 +106,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onOpen }) => {
 
         {/* Description */}
         <p className="text-slate-600 text-xs sm:text-sm leading-relaxed mb-4 line-clamp-3">
-          {task.shortDescription}
+          {stripMarkdownText(task.shortDescription)}
         </p>
       </div>
 
