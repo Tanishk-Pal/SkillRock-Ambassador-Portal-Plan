@@ -2,10 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Upload,
-  Link as LinkIcon,
   CheckCircle2,
   AlertCircle,
-  FileText,
   Send,
   Loader2,
   Clock,
@@ -14,15 +12,15 @@ import {
   Video,
   Plus,
   Trash2,
-  TrendingUp,
   DollarSign,
-  GraduationCap,
   Sparkles,
   Info,
   Calendar,
+  Users,
+  Youtube,
 } from 'lucide-react';
-import { Task, TaskSubmissionData } from '../types';
-import { taskAPI, ambassadorAPI, getUploadUrl } from '../services/api';
+import { StudentDemoEntry, Task, TaskSubmissionData } from '../types';
+import { taskAPI, ambassadorAPI } from '../services/api';
 import { TaskInformationPanel } from './TaskInformationPanel';
 
 interface TaskSubmissionModalProps {
@@ -79,42 +77,41 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
     submission?.status === 'under_review';
   const isLocked = isApproved || isPending;
 
-  // --- Reel Challenge Form State ---
+  // --- Task 2: Awareness Reel Form State ---
   const [instagramReelUrl, setInstagramReelUrl] = useState(prevData.instagramReelUrl || '');
   const [linkedinPostUrl, setLinkedinPostUrl] = useState(prevData.linkedinPostUrl || '');
-  const [driveVideoUrl, setDriveVideoUrl] = useState(prevData.driveVideoUrl || '');
+  const [reelDescription, setReelDescription] = useState(prevData.reelDescription || '');
 
-  // --- Monthly Highlight Form State ---
-  const [driveCarouselUrl, setDriveCarouselUrl] = useState(prevData.driveCarouselUrl || '');
+  // --- Task 3: LinkedIn Personal Branding Form State ---
+  const [linkedinPost1Url, setLinkedinPost1Url] = useState(
+    prevData.linkedinPost1Url || prevData.linkedinPostUrl || ''
+  );
+  const [linkedinPost2Url, setLinkedinPost2Url] = useState(prevData.linkedinPost2Url || '');
 
-  // --- Campus Growth Form State ---
-  const [studentsReached, setStudentsReached] = useState<number | ''>(
-    prevData.studentsReached !== undefined ? prevData.studentsReached : ''
+  // --- Task 4: Student Interview & Product Demo Form State ---
+  const [linkedinInterviewPostUrl, setLinkedinInterviewPostUrl] = useState(
+    prevData.linkedinInterviewPostUrl || ''
   );
-  const [registrationsGenerated, setRegistrationsGenerated] = useState<number | ''>(
-    prevData.registrationsGenerated !== undefined ? prevData.registrationsGenerated : ''
-  );
-  const [studentsLearningStarted, setStudentsLearningStarted] = useState<number | ''>(
-    prevData.studentsLearningStarted !== undefined ? prevData.studentsLearningStarted : ''
-  );
-  const [driveVideoLinks, setDriveVideoLinks] = useState<string[]>(() => {
-    if (prevData.driveVideoLinks && prevData.driveVideoLinks.length > 0) {
-      return prevData.driveVideoLinks;
+  const [studentEntries, setStudentEntries] = useState<StudentDemoEntry[]>(() => {
+    if (Array.isArray(prevData.studentEntries) && prevData.studentEntries.length > 0) {
+      return prevData.studentEntries;
     }
-    return [''];
+    return [
+      {
+        entryId: `entry-${Date.now()}-1`,
+        studentName: '',
+        studentIdentifier: '',
+        youtubeUrl: '',
+        verificationStatus: 'pending',
+      },
+    ];
   });
 
-  // --- Affiliate & Course Sales Form State ---
-  const [coursesPromotedCount, setCoursesPromotedCount] = useState<number | ''>(
-    prevData.coursesPromotedCount !== undefined ? prevData.coursesPromotedCount : ''
-  );
+  // --- Task 1: Course Sales Challenge Form State ---
   const [salesGeneratedCount, setSalesGeneratedCount] = useState<number | ''>(
     prevData.salesGeneratedCount !== undefined ? prevData.salesGeneratedCount : ''
   );
-  const [courseNames, setCourseNames] = useState(prevData.courseNames || '');
-  const [promotionalUrls, setPromotionalUrls] = useState(
-    Array.isArray(prevData.promotionalUrls) ? prevData.promotionalUrls.join('\n') : ''
-  );
+  const [orderReferenceId, setOrderReferenceId] = useState(prevData.orderReferenceId || '');
   const [salesSummary, setSalesSummary] = useState<{ totalSales: number; totalCommission: number } | null>(null);
 
   // --- Common Fields ---
@@ -163,26 +160,47 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
     }
   };
 
-  const handleAddDriveVideoLink = () => {
-    setDriveVideoLinks([...driveVideoLinks, '']);
+  const handleAddStudentEntry = () => {
+    if (studentEntries.length >= 20) return;
+    setStudentEntries((prev) => [
+      ...prev,
+      {
+        entryId: `entry-${Date.now()}-${prev.length + 1}`,
+        studentName: '',
+        studentIdentifier: '',
+        youtubeUrl: '',
+        verificationStatus: 'pending',
+      },
+    ]);
   };
 
-  const handleUpdateDriveVideoLink = (index: number, val: string) => {
-    const updated = [...driveVideoLinks];
-    updated[index] = val;
-    setDriveVideoLinks(updated);
+  const handleUpdateStudentEntry = (
+    index: number,
+    field: 'studentName' | 'studentIdentifier' | 'youtubeUrl',
+    val: string
+  ) => {
+    setStudentEntries((prev) =>
+      prev.map((entry, idx) => (idx === index ? { ...entry, [field]: val } : entry))
+    );
   };
 
-  const handleRemoveDriveVideoLink = (index: number) => {
-    if (driveVideoLinks.length <= 1) {
-      setDriveVideoLinks(['']);
+  const handleRemoveStudentEntry = (index: number) => {
+    if (studentEntries.length <= 1) {
+      setStudentEntries([
+        {
+          entryId: `entry-${Date.now()}-1`,
+          studentName: '',
+          studentIdentifier: '',
+          youtubeUrl: '',
+          verificationStatus: 'pending',
+        },
+      ]);
       return;
     }
-    const updated = driveVideoLinks.filter((_, i) => i !== index);
-    setDriveVideoLinks(updated);
+    setStudentEntries((prev) => prev.filter((_, idx) => idx !== index));
   };
 
-  // URL Validator Helper
+  // URL Validator Helpers
   const isValidUrl = (url: string) => {
     if (!url || typeof url !== 'string') return false;
     try {
@@ -191,6 +209,46 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
     } catch {
       return false;
     }
+  };
+
+  const isValidPlatformUrl = (url: string, allowedHosts: string[]) => {
+    if (!isValidUrl(url)) return false;
+    try {
+      const host = new URL(url.trim()).hostname.toLowerCase();
+      return allowedHosts.some((h) => host === h || host.endsWith(`.${h}`));
+    } catch {
+      return false;
+    }
+  };
+
+  const extractYouTubeVideoId = (url: string): string | null => {
+    if (!isValidUrl(url)) return null;
+    try {
+      const u = new URL(url.trim());
+      const host = u.hostname.toLowerCase();
+      const isYt =
+        host === 'youtu.be' ||
+        host === 'youtube.com' ||
+        host.endsWith('.youtube.com') ||
+        host === 'youtube-nocookie.com' ||
+        host.endsWith('.youtube-nocookie.com');
+      if (!isYt) return null;
+      if (host === 'youtu.be') {
+        const id = u.pathname.replace(/^\/+/, '').split('/')[0];
+        return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+      }
+      const vParam = u.searchParams.get('v');
+      if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) return vParam;
+      const pathMatch = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([a-zA-Z0-9_-]{11})(?:\/|$)/i);
+      return pathMatch ? pathMatch[1] : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const normalizeUrlKey = (url: string) => {
+    const u = new URL(url.trim());
+    return `${u.origin.toLowerCase()}${u.pathname.replace(/\/+$/, '').toLowerCase()}${u.search}`;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -205,79 +263,96 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
       formData.append('submissionType', taskType);
       if (additionalComments) formData.append('additionalComments', additionalComments);
 
-      // Task-Specific Validation
+      // Task-Specific Validation (December 2026 Structure)
       if (taskType === 'reel_challenge') {
-        if (!instagramReelUrl.trim() || !isValidUrl(instagramReelUrl)) {
-          throw new Error('Please enter a valid Instagram Reel URL (e.g. https://www.instagram.com/reel/...).');
+        if (!instagramReelUrl.trim() || !isValidPlatformUrl(instagramReelUrl, ['instagram.com'])) {
+          throw new Error('Instagram Reel URL is required and must be a valid Instagram URL (e.g. https://www.instagram.com/reel/...).');
         }
-        if (!linkedinPostUrl.trim() || !isValidUrl(linkedinPostUrl)) {
-          throw new Error('Please enter a valid LinkedIn Post URL (e.g. https://www.linkedin.com/posts/...).');
+        if (!linkedinPostUrl.trim() || !isValidPlatformUrl(linkedinPostUrl, ['linkedin.com', 'lnkd.in'])) {
+          throw new Error('LinkedIn Reel/Post URL is required and must be a valid LinkedIn URL (e.g. https://www.linkedin.com/posts/...).');
         }
-        if (driveVideoUrl.trim() && !isValidUrl(driveVideoUrl)) {
-          throw new Error('Google Drive Video URL must be a valid link.');
+        if (!reelDescription.trim() || reelDescription.trim().length < 10) {
+          throw new Error('Please enter a short description of your reel (minimum 10 characters).');
         }
 
         formData.append('instagramReelUrl', instagramReelUrl.trim());
         formData.append('linkedinPostUrl', linkedinPostUrl.trim());
-        if (driveVideoUrl.trim()) formData.append('driveVideoUrl', driveVideoUrl.trim());
+        formData.append('reelDescription', reelDescription.trim());
       } else if (taskType === 'monthly_highlight') {
-        if (!linkedinPostUrl.trim() || !isValidUrl(linkedinPostUrl)) {
-          throw new Error('Please enter a valid LinkedIn Post URL (e.g. https://www.linkedin.com/posts/...).');
+        if (!linkedinPost1Url.trim() || !isValidPlatformUrl(linkedinPost1Url, ['linkedin.com', 'lnkd.in'])) {
+          throw new Error('LinkedIn Post 1 URL (Welcome Kit Unboxing) is required and must be a valid LinkedIn URL.');
         }
-        if (driveCarouselUrl.trim() && !isValidUrl(driveCarouselUrl)) {
-          throw new Error('Google Drive Carousel PDF URL must be a valid link.');
+        if (!linkedinPost2Url.trim() || !isValidPlatformUrl(linkedinPost2Url, ['linkedin.com', 'lnkd.in'])) {
+          throw new Error('LinkedIn Post 2 URL (My Student Ambassador Journey) is required and must be a valid LinkedIn URL.');
+        }
+        if (normalizeUrlKey(linkedinPost1Url) === normalizeUrlKey(linkedinPost2Url)) {
+          throw new Error('Post 1 and Post 2 must be two separate LinkedIn post URLs.');
         }
 
-        formData.append('linkedinPostUrl', linkedinPostUrl.trim());
-        if (driveCarouselUrl.trim()) formData.append('driveCarouselUrl', driveCarouselUrl.trim());
+        formData.append('linkedinPost1Url', linkedinPost1Url.trim());
+        formData.append('linkedinPost2Url', linkedinPost2Url.trim());
       } else if (taskType === 'campus_growth') {
-        if (studentsReached === '' || Number(studentsReached) < 0) {
-          throw new Error('Number of Students Reached is required.');
-        }
-        if (registrationsGenerated === '' || Number(registrationsGenerated) < 0) {
-          throw new Error('Number of Registrations Generated is required.');
-        }
-        if (studentsLearningStarted === '' || Number(studentsLearningStarted) < 0) {
-          throw new Error('Number of Students Who Started Learning is required.');
+        if (!linkedinInterviewPostUrl.trim() || !isValidPlatformUrl(linkedinInterviewPostUrl, ['linkedin.com', 'lnkd.in'])) {
+          throw new Error('Mandatory LinkedIn Interview Activity Post URL is required and must be a valid LinkedIn URL.');
         }
 
-        const validLinks = driveVideoLinks.map((l) => l.trim()).filter((l) => l.length > 0);
-        if (validLinks.length === 0 || !isValidUrl(validLinks[0])) {
-          throw new Error('Google Drive Video Link 1 is required and must be a valid link.');
+        if (studentEntries.length === 0) {
+          throw new Error('Please add at least 1 student interview & demonstration entry.');
+        }
+        if (studentEntries.length > 20) {
+          throw new Error('Maximum 20 student entries are allowed.');
         }
 
-        for (let i = 0; i < validLinks.length; i++) {
-          if (!isValidUrl(validLinks[i])) {
-            throw new Error(`Google Drive Video Link #${i + 1} is not a valid URL.`);
+        const seenIdentifiers = new Set<string>();
+        const seenVideoIds = new Set<string>();
+        const cleanEntries = studentEntries.map((entry, idx) => {
+          const studentName = entry.studentName.trim();
+          const studentIdentifier = entry.studentIdentifier.trim();
+          const youtubeUrl = entry.youtubeUrl.trim();
+
+          if (!studentName) {
+            throw new Error(`Student #${idx + 1}: Student Name is required.`);
           }
-        }
+          if (!studentIdentifier) {
+            throw new Error(`Student #${idx + 1}: College Email or SkillRock User ID is required.`);
+          }
+          const ytId = extractYouTubeVideoId(youtubeUrl);
+          if (!ytId) {
+            throw new Error(`Student #${idx + 1}: Please enter a valid YouTube video URL (youtube.com/watch?v=... or youtu.be/...).`);
+          }
 
-        formData.append('studentsReached', String(studentsReached));
-        formData.append('registrationsGenerated', String(registrationsGenerated));
-        formData.append('studentsLearningStarted', String(studentsLearningStarted));
-        formData.append('driveVideoLinks', JSON.stringify(validLinks));
+          const idKey = studentIdentifier.toLowerCase();
+          if (seenIdentifiers.has(idKey)) {
+            throw new Error(`Duplicate student entry for "${studentIdentifier}". Each student can only be submitted once.`);
+          }
+          seenIdentifiers.add(idKey);
+
+          if (seenVideoIds.has(ytId)) {
+            throw new Error(`Duplicate YouTube video URL at Student #${idx + 1}. Each student needs a unique demonstration video.`);
+          }
+          seenVideoIds.add(ytId);
+
+          return {
+            entryId: entry.entryId || `entry-${idx + 1}-${ytId}`,
+            studentName,
+            studentIdentifier,
+            youtubeUrl,
+          };
+        });
+
+        formData.append('linkedinInterviewPostUrl', linkedinInterviewPostUrl.trim());
+        formData.append('studentEntries', JSON.stringify(cleanEntries));
       } else if (taskType === 'affiliate_sales') {
-        if (coursesPromotedCount === '' || Number(coursesPromotedCount) < 0) {
-          throw new Error('Number of Courses Promoted is required.');
+        const parsedSales = Number(salesGeneratedCount);
+        if (salesGeneratedCount === '' || !Number.isInteger(parsedSales) || parsedSales < 1) {
+          throw new Error('Number of successful paid sales is required and must be at least 1.');
         }
-        if (salesGeneratedCount === '' || Number(salesGeneratedCount) < 0) {
-          throw new Error('Number of Course Sales Generated is required.');
-        }
-        if (!courseNames.trim()) {
-          throw new Error('Please enter the course names promoted.');
+        if (!orderReferenceId.trim() || orderReferenceId.trim().length < 3) {
+          throw new Error('Relevant Order / Reference ID is required (minimum 3 characters).');
         }
 
-        formData.append('coursesPromotedCount', String(coursesPromotedCount));
-        formData.append('salesGeneratedCount', String(salesGeneratedCount));
-        formData.append('courseNames', courseNames.trim());
-
-        if (promotionalUrls.trim()) {
-          const promoList = promotionalUrls
-            .split('\n')
-            .map((l) => l.trim())
-            .filter((l) => l.length > 0);
-          formData.append('promotionalUrls', JSON.stringify(promoList));
-        }
+        formData.append('salesGeneratedCount', String(parsedSales));
+        formData.append('orderReferenceId', orderReferenceId.trim());
       } else {
         // Custom
         if (genericLinks.trim()) {
@@ -393,7 +468,11 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
             <div className="text-xs sm:text-sm">
               <p className="font-extrabold text-emerald-800">Submission Approved & Points Awarded!</p>
               <p className="mt-0.5 text-emerald-700">
-                You have earned <strong className="font-black text-emerald-900">+{task.points} points</strong> for this challenge.
+                You have earned{' '}
+                <strong className="font-black text-emerald-900">
+                  +{submission?.awardedPoints ?? task.points} points
+                </strong>{' '}
+                for this challenge.
                 {submission?.adminFeedback && ` Note: "${submission.adminFeedback}"`}
               </p>
             </div>
@@ -435,13 +514,16 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
             )}
 
             {/* ============================================================== */}
-            {/* TASK 1 / FORM: REEL CHALLENGE */}
+            {/* TASK 2 / FORM: SKILLROCK AWARENESS REEL */}
             {/* ============================================================== */}
             {taskType === 'reel_challenge' && (
               <div className="space-y-4">
-                <div className="p-3 bg-blue-50/60 rounded-2xl border border-blue-100 text-xs text-blue-900 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-blue-600 flex-shrink-0" />
-                  <span>Ambassadors must publish their Reel/video on <strong>both Instagram and LinkedIn</strong>.</span>
+                <div className="p-3 bg-blue-50/70 rounded-2xl border border-blue-200/70 text-xs text-blue-900 flex items-start gap-2">
+                  <Sparkles className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
+                  <span>
+                    Publish your reel on <strong>both Instagram and LinkedIn</strong> demonstrating <strong>Learn &amp; Build</strong> and{' '}
+                    <strong>Free Test Series</strong> only (do not include Skill Exchange).
+                  </span>
                 </div>
 
                 {/* Instagram Reel URL - REQUIRED */}
@@ -466,12 +548,12 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
                   <p className="text-[11px] text-slate-400 mt-1">Direct public URL to your Instagram reel.</p>
                 </div>
 
-                {/* LinkedIn Post URL - REQUIRED */}
+                {/* LinkedIn Reel/Post URL - REQUIRED */}
                 <div>
                   <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <Linkedin className="w-4 h-4 text-blue-600" />
-                      LinkedIn Post URL <span className="text-red-500">*</span>
+                      LinkedIn Reel / Post URL <span className="text-red-500">*</span>
                     </span>
                     <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
                       Required
@@ -485,36 +567,38 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
                     placeholder="https://www.linkedin.com/posts/username_activity-xxxxxx"
                     className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-sm focus:ring-2 focus:ring-blue-500 outline-none font-mono text-xs"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">Direct public URL to your LinkedIn video post.</p>
+                  <p className="text-[11px] text-slate-400 mt-1">Direct public URL to your LinkedIn reel/video post.</p>
                 </div>
 
-                {/* Google Drive Video URL - OPTIONAL */}
+                {/* Short Description of the Reel - REQUIRED */}
                 <div>
                   <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                    <span className="flex items-center gap-1.5">
-                      <Video className="w-4 h-4 text-amber-500" />
-                      Google Drive Video URL (Original MP4)
+                    <span>
+                      Short Description of the Reel <span className="text-red-500">*</span>
                     </span>
-                    <span className="text-[10px] text-slate-400 font-semibold">Optional</span>
+                    <span className="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
+                      Required
+                    </span>
                   </label>
-                  <input
-                    type="url"
-                    value={driveVideoUrl}
-                    onChange={(e) => setDriveVideoUrl(e.target.value)}
-                    placeholder="https://drive.google.com/file/d/xxxxxx/view"
-                    className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-mono text-xs"
+                  <textarea
+                    value={reelDescription}
+                    onChange={(e) => setReelDescription(e.target.value)}
+                    required
+                    minLength={10}
+                    rows={3}
+                    placeholder="Briefly describe how your reel demonstrates Learn & Build (80% marks, certificate, 100% refund conditions) and Free Test Series..."
+                    className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-xs sm:text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">Optional backup link to original video file on Drive.</p>
                 </div>
 
-                {/* Screenshots Upload */}
+                {/* Supporting Screenshot - OPTIONAL */}
                 <div>
                   <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <Upload className="w-4 h-4 text-slate-500" />
-                      Instagram & LinkedIn Screenshots
+                      Supporting Screenshot
                     </span>
-                    <span className="text-[10px] text-slate-400 font-semibold">Optional Proof</span>
+                    <span className="text-[10px] text-slate-400 font-semibold">Optional</span>
                   </label>
                   <input
                     type="file"
@@ -523,60 +607,70 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
                     onChange={handleFileChange}
                     className="block w-full text-xs text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 transition-all border border-dashed border-slate-300 rounded-2xl p-2 cursor-pointer"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">Upload screenshots showing views, engagement, or post confirmation.</p>
+                  <p className="text-[11px] text-slate-400 mt-1">Optional screenshot showing your published reel or metrics.</p>
                 </div>
               </div>
             )}
 
             {/* ============================================================== */}
-            {/* TASK 2 / FORM: MONTHLY HIGHLIGHT */}
+            {/* TASK 3 / FORM: LINKEDIN PERSONAL BRANDING */}
             {/* ============================================================== */}
             {taskType === 'monthly_highlight' && (
               <div className="space-y-4">
-                <div className="p-3 bg-indigo-50/60 rounded-2xl border border-indigo-100 text-xs text-indigo-900 flex items-center gap-2">
-                  <Linkedin className="w-4 h-4 text-indigo-600 flex-shrink-0" />
-                  <span>Publish your monthly reflections or carousel post on <strong>LinkedIn</strong>.</span>
+                <div className="p-3 bg-indigo-50/70 rounded-2xl border border-indigo-200/70 text-xs text-indigo-900 flex items-start gap-2">
+                  <Linkedin className="w-4 h-4 text-indigo-600 flex-shrink-0 mt-0.5" />
+                  <span>
+                    Two separate LinkedIn posts are mandatory: <strong>Post 1 (Welcome Kit Unboxing — 100 pts)</strong> and{' '}
+                    <strong>Post 2 (My Student Ambassador Journey — 100 pts)</strong>.
+                  </span>
                 </div>
 
-                {/* LinkedIn Post URL - REQUIRED */}
+                {/* Post 1 — Welcome Kit Unboxing */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                  <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5">
                       <Linkedin className="w-4 h-4 text-blue-600" />
-                      LinkedIn Post / Carousel URL <span className="text-red-500">*</span>
+                      LinkedIn Post 1 URL — Welcome Kit Unboxing (100 pts) <span className="text-red-500">*</span>
                     </span>
-                    <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
+                    <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 shrink-0">
                       Required
                     </span>
                   </label>
                   <input
                     type="url"
-                    value={linkedinPostUrl}
-                    onChange={(e) => setLinkedinPostUrl(e.target.value)}
+                    value={linkedinPost1Url}
+                    onChange={(e) => setLinkedinPost1Url(e.target.value)}
                     required
-                    placeholder="https://www.linkedin.com/posts/username_activity-xxxxxx"
+                    placeholder="https://www.linkedin.com/posts/username_welcome-kit-xxxxxx"
                     className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-sm focus:ring-2 focus:ring-blue-500 outline-none font-mono text-xs"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">Public URL to your live LinkedIn carousel/post.</p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Must show your welcome kit, unboxing &amp; wearing the SkillRock T-shirt, and becoming a SkillRock Student Ambassador.
+                  </p>
                 </div>
 
-                {/* Google Drive Carousel PDF URL - OPTIONAL */}
+                {/* Post 2 — My Student Ambassador Journey */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                  <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5">
-                      <FileText className="w-4 h-4 text-amber-500" />
-                      Google Drive Carousel PDF URL
+                      <Linkedin className="w-4 h-4 text-indigo-600" />
+                      LinkedIn Post 2 URL — My Student Ambassador Journey (100 pts) <span className="text-red-500">*</span>
                     </span>
-                    <span className="text-[10px] text-slate-400 font-semibold">Optional</span>
+                    <span className="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200 shrink-0">
+                      Required
+                    </span>
                   </label>
                   <input
                     type="url"
-                    value={driveCarouselUrl}
-                    onChange={(e) => setDriveCarouselUrl(e.target.value)}
-                    placeholder="https://drive.google.com/file/d/xxxxxx/view"
+                    value={linkedinPost2Url}
+                    onChange={(e) => setLinkedinPost2Url(e.target.value)}
+                    required
+                    placeholder="https://www.linkedin.com/posts/username_ambassador-journey-xxxxxx"
                     className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-mono text-xs"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">Link to your designed carousel PDF slides if stored on Drive.</p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Original post on &ldquo;What I Learned as a SkillRock Student Ambassador&rdquo; (separate URL from Post 1).
+                  </p>
                 </div>
 
                 {/* Screenshot Upload - OPTIONAL */}
@@ -584,7 +678,7 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
                   <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <Upload className="w-4 h-4 text-slate-500" />
-                      Screenshot of Published LinkedIn Post
+                      Supporting Screenshots
                     </span>
                     <span className="text-[10px] text-slate-400 font-semibold">Optional</span>
                   </label>
@@ -600,125 +694,158 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
             )}
 
             {/* ============================================================== */}
-            {/* TASK 3 / FORM: CAMPUS GROWTH CHALLENGE */}
+            {/* TASK 4 / FORM: STUDENT INTERVIEW & PRODUCT DEMONSTRATION */}
             {/* ============================================================== */}
             {taskType === 'campus_growth' && (
               <div className="space-y-4">
-                <div className="p-3 bg-emerald-50/60 rounded-2xl border border-emerald-100 text-xs text-emerald-900 flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                  <span>Report student onboarding metrics and submit individual Google Drive video evidence.</span>
-                </div>
-
-                {/* 3 Numerical Metrics */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-800 uppercase tracking-wider mb-1">
-                      Students Reached <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={studentsReached}
-                      onChange={(e) => setStudentsReached(e.target.value === '' ? '' : Number(e.target.value))}
-                      required
-                      placeholder="e.g. 50"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-800 uppercase tracking-wider mb-1">
-                      Registrations <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={registrationsGenerated}
-                      onChange={(e) => setRegistrationsGenerated(e.target.value === '' ? '' : Number(e.target.value))}
-                      required
-                      placeholder="e.g. 15"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-800 uppercase tracking-wider mb-1">
-                      Learning Started <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={studentsLearningStarted}
-                      onChange={(e) => setStudentsLearningStarted(e.target.value === '' ? '' : Number(e.target.value))}
-                      required
-                      placeholder="e.g. 10"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-bold"
-                    />
+                <div className="p-3.5 bg-emerald-50/70 rounded-2xl border border-emerald-200/70 text-xs text-emerald-950 flex items-start gap-2">
+                  <Youtube className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-bold">
+                      20 pts per verified unique student (max 20 students = 400 pts) + Mandatory LinkedIn Interview Post.
+                    </p>
+                    <p className="text-[11px] text-emerald-800">
+                      Demonstrate <strong>Learn &amp; Build</strong>, <strong>Free Test Series</strong>, and{' '}
+                      <strong>Skill Exchange</strong> (~6–7 min per student) uploaded to YouTube as <strong>UNLISTED</strong>.
+                    </p>
                   </div>
                 </div>
 
-                {/* Dynamic Google Drive Video Links */}
+                {/* Mandatory LinkedIn Interview Activity Post URL */}
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                      <Video className="w-4 h-4 text-indigo-600" />
-                      Google Drive Video Links <span className="text-red-500">*</span>
+                  <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5">
+                      <Linkedin className="w-4 h-4 text-blue-600" />
+                      LinkedIn Interview Activity Post URL <span className="text-red-500">*</span>
+                    </span>
+                    <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 shrink-0">
+                      Required
+                    </span>
+                  </label>
+                  <input
+                    type="url"
+                    value={linkedinInterviewPostUrl}
+                    onChange={(e) => setLinkedinInterviewPostUrl(e.target.value)}
+                    required
+                    placeholder="https://www.linkedin.com/posts/username_interview-activity-xxxxxx"
+                    className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-sm focus:ring-2 focus:ring-blue-500 outline-none font-mono text-xs"
+                  />
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Mandatory LinkedIn post containing a genuine photograph from your SkillRock student interview/demo activity.
+                  </p>
+                </div>
+
+                {/* Dynamic Student Interview Entries (YouTube Unlisted) */}
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <label className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                      <Users className="w-4 h-4 text-indigo-600" />
+                      <span>
+                        Student Interview &amp; Demo Videos ({studentEntries.length}/20) <span className="text-red-500">*</span>
+                      </span>
                     </label>
                     <button
                       type="button"
-                      onClick={handleAddDriveVideoLink}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-xl border border-indigo-200 transition-colors"
+                      onClick={handleAddStudentEntry}
+                      disabled={studentEntries.length >= 20}
+                      data-testid="add-another-video-btn"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add Another Video</span>
                     </button>
                   </div>
 
-                  <div className="space-y-2">
-                    {driveVideoLinks.map((link, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <div className="relative flex-1">
+                  <div className="space-y-3">
+                    {studentEntries.map((entry, idx) => (
+                      <div
+                        key={entry.entryId || idx}
+                        data-testid={`student-entry-row-${idx}`}
+                        className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200">
+                            Student #{idx + 1} (20 pts if verified)
+                          </span>
+                          {studentEntries.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveStudentEntry(idx)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-red-600 transition-colors"
+                              title="Remove this student entry"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Student Name <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                              type="text"
+                              value={entry.studentName}
+                              onChange={(e) => handleUpdateStudentEntry(idx, 'studentName', e.target.value)}
+                              required
+                              placeholder="e.g. Riya Sharma"
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:ring-2 focus:ring-indigo-500 outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              College Email or SkillRock User ID <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                              type="text"
+                              value={entry.studentIdentifier}
+                              onChange={(e) => handleUpdateStudentEntry(idx, 'studentIdentifier', e.target.value)}
+                              required
+                              placeholder="e.g. riya@college.edu or SR-USER-102"
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:ring-2 focus:ring-indigo-500 outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center gap-1">
+                            <Video className="w-3.5 h-3.5 text-red-500" />
+                            <span>
+                              YouTube Video URL (Unlisted) <span className="text-red-500">*</span>
+                            </span>
+                          </label>
                           <input
                             type="url"
-                            value={link}
-                            onChange={(e) => handleUpdateDriveVideoLink(idx, e.target.value)}
-                            required={idx === 0}
-                            placeholder={
-                              idx === 0
-                                ? 'Google Drive Video Link 1 * (Required)'
-                                : `Google Drive Video Link ${idx + 1} (Optional)`
-                            }
-                            className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-indigo-500 outline-none"
+                            value={entry.youtubeUrl}
+                            onChange={(e) => handleUpdateStudentEntry(idx, 'youtubeUrl', e.target.value)}
+                            required
+                            placeholder="https://www.youtube.com/watch?v=xxxxxxxxxxx or https://youtu.be/xxxxxxxxxxx"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono focus:ring-2 focus:ring-indigo-500 outline-none"
                           />
                         </div>
-                        {driveVideoLinks.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveDriveVideoLink(idx)}
-                            className="p-2 text-slate-400 hover:text-red-500 transition-colors"
-                            title="Remove this video link"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
                       </div>
                     ))}
                   </div>
 
-                  <p className="text-[11px] text-amber-700 mt-1.5 font-medium flex items-center gap-1">
+                  <p className="text-[11px] text-amber-700 mt-2 font-medium flex items-center gap-1">
                     <Info className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span>Important: Ensure Drive link permissions are set to <strong>&quot;Anyone with the link can view&quot;</strong>.</span>
+                    <span>
+                      Upload videos as <strong>Unlisted</strong> on YouTube (~6–7 min each). Duplicate students or duplicate videos are blocked.
+                    </span>
                   </p>
                 </div>
 
-                {/* Evidence Upload */}
+                {/* Optional Screenshot Upload */}
                 <div>
                   <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <Upload className="w-4 h-4 text-slate-500" />
-                      Referral Dashboard Screenshot & Activity Proof
+                      Additional Supporting Screenshots
                     </span>
-                    <span className="text-[10px] text-slate-400 font-semibold">Optional Proof</span>
+                    <span className="text-[10px] text-slate-400 font-semibold">Optional</span>
                   </label>
                   <input
                     type="file"
@@ -732,7 +859,7 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
             )}
 
             {/* ============================================================== */}
-            {/* TASK 4 / FORM: AFFILIATE & COURSE SALES CHALLENGE */}
+            {/* TASK 1 / FORM: SKILLROCK COURSE SALES CHALLENGE */}
             {/* ============================================================== */}
             {taskType === 'affiliate_sales' && (
               <div className="space-y-4">
@@ -750,82 +877,67 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
                     </div>
                   </div>
                   <span className="font-mono font-black text-amber-700 bg-white px-3 py-1 rounded-xl border border-amber-200">
-                    20% Official Commission Tier
+                    100 pts + 20% Commission
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {/* Number of Courses Promoted */}
+                  {/* Number of Successful Sales */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
-                      Courses Promoted <span className="text-red-500">*</span>
+                    <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                      <span>
+                        Number of Successful Sales <span className="text-red-500">*</span>
+                      </span>
+                      <span className="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
+                        Required
+                      </span>
                     </label>
                     <input
                       type="number"
-                      min="0"
-                      value={coursesPromotedCount}
-                      onChange={(e) => setCoursesPromotedCount(e.target.value === '' ? '' : Number(e.target.value))}
-                      required
-                      placeholder="e.g. 3"
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-bold"
-                    />
-                  </div>
-
-                  {/* Number of Sales Generated */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
-                      Sales Generated <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
+                      min="1"
+                      step="1"
                       value={salesGeneratedCount}
                       onChange={(e) => setSalesGeneratedCount(e.target.value === '' ? '' : Number(e.target.value))}
                       required
-                      placeholder="e.g. 2"
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-bold"
+                      placeholder="e.g. 1"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-bold"
+                    />
+                  </div>
+
+                  {/* Relevant Order / Reference ID */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                      <span>
+                        Relevant Order / Reference ID <span className="text-red-500">*</span>
+                      </span>
+                      <span className="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
+                        Required
+                      </span>
+                    </label>
+                    <input
+                      type="text"
+                      value={orderReferenceId}
+                      onChange={(e) => setOrderReferenceId(e.target.value)}
+                      required
+                      placeholder="e.g. ORD-20261202-12345 or PAY-..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-indigo-500 outline-none"
                     />
                   </div>
                 </div>
 
-                {/* Course Names */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
-                    Course Names <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={courseNames}
-                    onChange={(e) => setCourseNames(e.target.value)}
-                    required
-                    placeholder="e.g. Full Stack Web Development, Python Mastery, UI/UX"
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                  />
-                  <p className="text-[11px] text-slate-400 mt-1">Specify which SkillRock courses you actively promoted.</p>
-                </div>
+                <p className="text-[11px] text-amber-700 font-medium flex items-center gap-1">
+                  <Info className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span>
+                    Must be tracked via your SRID. Cancelled, failed, refunded, or duplicate Order IDs are rejected.
+                  </span>
+                </p>
 
-                {/* Promotional Post URLs */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                    <span>Promotional Post / Reel URLs</span>
-                    <span className="text-[10px] text-slate-400 font-semibold">Optional</span>
-                  </label>
-                  <textarea
-                    value={promotionalUrls}
-                    onChange={(e) => setPromotionalUrls(e.target.value)}
-                    placeholder="https://instagram.com/reel/...&#10;https://linkedin.com/posts/..."
-                    rows={2}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-indigo-500 outline-none"
-                  />
-                  <p className="text-[11px] text-slate-400 mt-0.5">Separate multiple links with a new line.</p>
-                </div>
-
-                {/* Sales Evidence Upload */}
+                {/* Sales Evidence Upload (Optional) */}
                 <div>
                   <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <Upload className="w-4 h-4 text-slate-500" />
-                      Sales Evidence / Screenshots
+                      Supporting Screenshot
                     </span>
                     <span className="text-[10px] text-slate-400 font-semibold">Optional</span>
                   </label>
@@ -937,13 +1049,55 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
             </div>
           </form>
         ) : (
-          <div className="pt-4 flex justify-end">
-            <button
-              onClick={onClose}
-              className="px-6 py-2.5 rounded-2xl text-sm font-bold bg-slate-900 text-white hover:bg-slate-800 transition-colors"
-            >
-              Close
-            </button>
+          <div className="space-y-4">
+            {taskType === 'campus_growth' && Array.isArray(prevData.studentEntries) && prevData.studentEntries.length > 0 && (
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <p className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                  Submitted Student Interview Entries ({prevData.studentEntries.length})
+                </p>
+                <div className="space-y-2">
+                  {prevData.studentEntries.map((entry, idx) => (
+                    <div
+                      key={entry.entryId || idx}
+                      className="p-2.5 rounded-xl bg-white border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900">
+                          #{idx + 1} {entry.studentName}
+                        </p>
+                        <p className="text-[11px] text-slate-500">{entry.studentIdentifier}</p>
+                        {entry.verificationStatus === 'rejected' && entry.rejectionReason && (
+                          <p className="text-[11px] text-rose-600 mt-0.5">Reason: {entry.rejectionReason}</p>
+                        )}
+                      </div>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                          entry.verificationStatus === 'approved'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : entry.verificationStatus === 'rejected'
+                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                        }`}
+                      >
+                        {entry.verificationStatus === 'approved'
+                          ? 'Approved (+20 pts)'
+                          : entry.verificationStatus === 'rejected'
+                          ? 'Rejected'
+                          : 'Pending Review'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="pt-2 flex justify-end">
+              <button
+                onClick={onClose}
+                className="px-6 py-2.5 rounded-2xl text-sm font-bold bg-slate-900 text-white hover:bg-slate-800 transition-colors"
+              >
+                Close
+              </button>
+            </div>
           </div>
         )}
       </div>

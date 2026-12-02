@@ -202,6 +202,25 @@ export const mockTasks = [
     userStatus: 'Not Started',
     submission: null,
   },
+  {
+    _id: 'task-105',
+    taskNumber: 5,
+    title: 'Student Interview & Product Demonstration',
+    category: 'Product Understanding',
+    submissionType: 'campus_growth',
+    briefMonth: 'DECEMBER 2026',
+    shortDescription: 'Demonstrate Learn & Build, Free Test Series, and Skill Exchange via YouTube.',
+    fullDescription: '### Objective\nDemonstrate all 3 features via Unlisted YouTube videos (20 pts per student, max 20 = 400 pts).',
+    instructions: ['Upload unlisted YouTube video', 'Publish LinkedIn Interview post'],
+    points: 400,
+    deadline: '2026-12-31T23:59:59.000Z',
+    isMandatory: true,
+    allowedSubmissionTypes: ['video_url', 'url'],
+    submissionRequirements: ['LinkedIn Interview Post URL', 'YouTube video URLs'],
+    status: 'active',
+    userStatus: 'Not Started',
+    submission: null,
+  },
 ];
 
 export const mockRewards = [
@@ -452,6 +471,53 @@ const createInitialMockSubmissions = () => [
     resubmissionCount: 1,
     verifiedSalesSummary: { totalPaidOrders: 0, totalRevenue: 0, totalCommission: 0 },
   },
+  {
+    _id: 'sub-interview-105',
+    taskId: {
+      _id: 'task-105',
+      taskNumber: 5,
+      title: 'Student Interview & Product Demonstration',
+      category: 'Product Understanding',
+      submissionType: 'campus_growth',
+      points: 400,
+    },
+    ambassadorId: {
+      _id: 'amb-1',
+      name: 'Sarah Connor',
+      email: 'sarah@skillrock.com',
+      srid: 'SR1001',
+      college: 'Stanford University',
+      totalPoints: 2450,
+    },
+    srid: 'SR1001',
+    submissionData: {
+      linkedinInterviewPostUrl: 'https://www.linkedin.com/posts/sarah_interview-demo',
+      studentEntries: [
+        {
+          entryId: 'mock-stu-1',
+          studentName: 'Ananya Gupta',
+          studentIdentifier: 'ananya@stanford.edu',
+          youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+          verificationStatus: 'pending',
+          rejectionReason: '',
+        },
+        {
+          entryId: 'mock-stu-2',
+          studentName: 'Kabir Mehta',
+          studentIdentifier: 'SR-USER-881',
+          youtubeUrl: 'https://youtu.be/oHg5SJYRHA0',
+          verificationStatus: 'pending',
+          rejectionReason: '',
+        },
+      ],
+    },
+    status: 'submitted',
+    awardedPoints: 0,
+    priorTaskPointsAwarded: 0,
+    submittedAt: '2026-12-02T09:00:00.000Z',
+    resubmissionCount: 0,
+    verifiedSalesSummary: { totalPaidOrders: 0, totalRevenue: 0, totalCommission: 0 },
+  },
 ];
 
 let mockSubmissionsState = createInitialMockSubmissions();
@@ -491,6 +557,46 @@ export function handleMockApiRequest(url, method = 'GET', postData = null, heade
         data: {
           deletedSubmissionId: targetId,
           preservedAmbassadorPoints: mockAmbassadorUser.totalPoints,
+        },
+      };
+    }
+
+    const studentEntryMatch = pathname.match(/\/admin\/submissions\/([^/]+)\/student-entries\/([^/]+)$/);
+    if (upperMethod === 'PATCH' && studentEntryMatch) {
+      const [, targetSubId, targetEntryId] = studentEntryMatch;
+      let body = {};
+      try {
+        body = postData ? JSON.parse(postData) : {};
+      } catch {}
+      let updatedSub = null;
+      mockSubmissionsState = mockSubmissionsState.map((s) => {
+        if (s._id !== targetSubId) return s;
+        const entries = Array.isArray(s.submissionData?.studentEntries)
+          ? s.submissionData.studentEntries.map((entry) =>
+              entry.entryId === targetEntryId
+                ? {
+                    ...entry,
+                    verificationStatus: body.status || 'pending',
+                    rejectionReason: body.status === 'rejected' ? body.reason || '' : '',
+                  }
+                : entry
+            )
+          : [];
+        updatedSub = { ...s, submissionData: { ...s.submissionData, studentEntries: entries } };
+        return updatedSub;
+      });
+      const approvedCount = (updatedSub?.submissionData?.studentEntries || []).filter(
+        (e) => e.verificationStatus === 'approved'
+      ).length;
+      return {
+        success: true,
+        message: `Student entry marked as ${body.status}.`,
+        submission: updatedSub,
+        studentSummary: {
+          approvedCount,
+          rejectedCount: 0,
+          pendingCount: 0,
+          suggestedPoints: Math.min(approvedCount, 20) * 20,
         },
       };
     }

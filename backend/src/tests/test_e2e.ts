@@ -19,8 +19,10 @@ import { submitTask, getAmbassadorTasks } from '../controllers/taskController';
 import {
   getAllSubmissionsAdmin,
   reviewSubmissionAdmin,
+  verifyStudentEntryAdmin,
   deleteSubmissionAdmin,
 } from '../controllers/adminController';
+import { DECEMBER_2026_TASKS } from '../config/decemberTasks';
 import { requireAdmin } from '../middleware/auth';
 import { preventDuplicateSubmission } from '../routes/taskRoutes';
 
@@ -46,6 +48,14 @@ async function runTests() {
 
   try {
     await connectDB();
+    // Ensure test database uses fresh December 2026 tasks
+    for (const decTask of DECEMBER_2026_TASKS) {
+      await Task.findOneAndUpdate(
+        { taskNumber: decTask.taskNumber },
+        { $set: decTask },
+        { upsert: true }
+      );
+    }
     await seedDatabase();
 
     // Test 1: Admin Account Exists
@@ -253,30 +263,37 @@ async function runTests() {
 
     const getValidBodyForTask = (t: any) => {
       const type = t.submissionType;
+      const uniq = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       if (type === 'reel_challenge') {
         return {
           instagramReelUrl: 'https://www.instagram.com/reel/test_reel_123/',
           linkedinPostUrl: 'https://www.linkedin.com/posts/test_reel_123',
+          reelDescription: 'Demonstrates Learn & Build 80% marks, refund policy, and Free Test Series.',
         };
       }
       if (type === 'monthly_highlight') {
         return {
-          linkedinPostUrl: 'https://www.linkedin.com/posts/test_highlight_123',
+          linkedinPost1Url: 'https://www.linkedin.com/posts/test_unboxing_123',
+          linkedinPost2Url: 'https://www.linkedin.com/posts/test_journey_456',
         };
       }
       if (type === 'campus_growth') {
         return {
-          studentsReached: 15,
-          registrationsGenerated: 8,
-          studentsLearningStarted: 6,
-          driveVideoLinks: ['https://drive.google.com/file/d/test1234/view'],
+          linkedinInterviewPostUrl: 'https://www.linkedin.com/posts/test_interview_789',
+          studentEntries: [
+            {
+              entryId: 'e2e-entry-1',
+              studentName: 'Aarav Patel',
+              studentIdentifier: `aarav.${uniq}@college.edu`,
+              youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            },
+          ],
         };
       }
       if (type === 'affiliate_sales') {
         return {
-          coursesPromotedCount: 3,
-          salesGeneratedCount: 2,
-          courseNames: 'Applied Python Programming, Web Engineering',
+          salesGeneratedCount: 1,
+          orderReferenceId: `ORD-E2E-${uniq}`,
         };
       }
       return {
@@ -710,6 +727,221 @@ async function runTests() {
         ambAfterOverride!.totalPoints === ambAfterApprovedDel!.totalPoints + 25,
       'Explicit customPoints override is still honored when re-approving'
     );
+
+    // =========================================================================
+    // Test 23-28: December 2026 Task Structure, Validations & Per-Student Admin Review
+    // =========================================================================
+    const decTotalPoints = tasks.slice(0, 4).reduce((sum, t) => sum + t.points, 0);
+    assert(
+      tasks[0].points === 100 &&
+        tasks[1].points === 150 &&
+        tasks[2].points === 200 &&
+        tasks[3].points === 400 &&
+        decTotalPoints === 850,
+      `December 2026 tasks sum to 850 points (100+150+200+400=${decTotalPoints})`
+    );
+
+    // Task 1: Cancelled order rejected, duplicate claim rejected, valid order accepted
+    await TaskSubmission.deleteMany({ ambassadorId: testAmb._id });
+    const decTask1 = tasks.find((t) => t.taskNumber === 1)!;
+    const decTask2 = tasks.find((t) => t.taskNumber === 2)!;
+    const decTask3 = tasks.find((t) => t.taskNumber === 3)!;
+    const decTask4 = tasks.find((t) => t.taskNumber === 4)!;
+
+    const cancelledOrder = await CourseSale.create({
+      orderId: `ORD-CANCEL-${Date.now()}`,
+      paymentId: `PAY-CANCEL-${Date.now()}`,
+      courseId: 'c-cancel',
+      courseName: 'Python Test',
+      coursePrice: 199,
+      ambassadorId: testAmb._id,
+      srid: testAmb.srid,
+      ambassadorName: testAmb.name,
+      paymentStatus: 'cancelled',
+      commissionRate: 20,
+      commissionAmount: 0,
+      commissionStatus: 'void',
+    });
+
+    const t1CancelledCall = mockReqRes(
+      decTask1._id.toString(),
+      { id: testAmb._id, srid: testAmb.srid },
+      { salesGeneratedCount: 1, orderReferenceId: cancelledOrder.orderId }
+    );
+    await submitTask(t1CancelledCall.req, t1CancelledCall.res);
+    assert(
+      t1CancelledCall.getStatus() === 400,
+      'Task 1 rejects cancelled/refunded orderReferenceId with 400'
+    );
+
+    const t1ValidCall = mockReqRes(
+      decTask1._id.toString(),
+      { id: testAmb._id, srid: testAmb.srid },
+      { salesGeneratedCount: 1, orderReferenceId: orderId }
+    );
+    await submitTask(t1ValidCall.req, t1ValidCall.res);
+    assert(t1ValidCall.getStatus() === 201, 'Task 1 accepts valid paid orderReferenceId');
+
+    const t1DupClaimCall = mockReqRes(
+      decTask1._id.toString(),
+      { id: convertedAmb._id, srid: convertedAmb.srid },
+      { salesGeneratedCount: 1, orderReferenceId: orderId.toLowerCase() }
+    );
+    await submitTask(t1DupClaimCall.req, t1DupClaimCall.res);
+    assert(
+      t1DupClaimCall.getStatus() === 400,
+      'Task 1 prevents duplicate orderReferenceId claims across submissions'
+    );
+
+    // Task 2: Requires reelDescription
+    const t2MissingDescCall = mockReqRes(
+      decTask2._id.toString(),
+      { id: testAmb._id, srid: testAmb.srid },
+      {
+        instagramReelUrl: 'https://www.instagram.com/reel/dec_reel_1/',
+        linkedinPostUrl: 'https://www.linkedin.com/posts/dec_reel_1',
+        reelDescription: 'short',
+      }
+    );
+    await submitTask(t2MissingDescCall.req, t2MissingDescCall.res);
+    assert(
+      t2MissingDescCall.getStatus() === 400,
+      'Task 2 rejects missing/short reelDescription with 400'
+    );
+
+    // Task 3: Rejects identical LinkedIn Post 1 & Post 2 URLs, accepts distinct URLs
+    const t3SameUrlCall = mockReqRes(
+      decTask3._id.toString(),
+      { id: testAmb._id, srid: testAmb.srid },
+      {
+        linkedinPost1Url: 'https://www.linkedin.com/posts/tanishk_post_1/',
+        linkedinPost2Url: 'https://www.linkedin.com/posts/tanishk_post_1',
+      }
+    );
+    await submitTask(t3SameUrlCall.req, t3SameUrlCall.res);
+    assert(
+      t3SameUrlCall.getStatus() === 400,
+      'Task 3 rejects identical LinkedIn Post 1 & Post 2 URLs'
+    );
+
+    const t3DistinctCall = mockReqRes(
+      decTask3._id.toString(),
+      { id: testAmb._id, srid: testAmb.srid },
+      {
+        linkedinPost1Url: 'https://www.linkedin.com/posts/tanishk_unboxing_1',
+        linkedinPost2Url: 'https://www.linkedin.com/posts/tanishk_journey_2',
+      }
+    );
+    await submitTask(t3DistinctCall.req, t3DistinctCall.res);
+    assert(t3DistinctCall.getStatus() === 201, 'Task 3 accepts two distinct LinkedIn URLs');
+
+    // Task 4: Rejects non-YouTube URL and duplicate student, accepts multi-YouTube + LinkedIn post
+    const t4NonYtCall = mockReqRes(
+      decTask4._id.toString(),
+      { id: testAmb._id, srid: testAmb.srid },
+      {
+        linkedinInterviewPostUrl: 'https://www.linkedin.com/posts/tanishk_interview_post',
+        studentEntries: [
+          {
+            studentName: 'Neha Verma',
+            studentIdentifier: 'neha@college.edu',
+            youtubeUrl: 'https://drive.google.com/file/d/notyoutube/view',
+          },
+        ],
+      }
+    );
+    await submitTask(t4NonYtCall.req, t4NonYtCall.res);
+    assert(t4NonYtCall.getStatus() === 400, 'Task 4 rejects non-YouTube video URLs');
+
+    const t4DupStudentCall = mockReqRes(
+      decTask4._id.toString(),
+      { id: testAmb._id, srid: testAmb.srid },
+      {
+        linkedinInterviewPostUrl: 'https://www.linkedin.com/posts/tanishk_interview_post',
+        studentEntries: [
+          {
+            studentName: 'Neha Verma',
+            studentIdentifier: 'neha@college.edu',
+            youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+          },
+          {
+            studentName: 'Neha Verma Duplicate',
+            studentIdentifier: 'NEHA@college.edu',
+            youtubeUrl: 'https://youtu.be/oHg5SJYRHA0',
+          },
+        ],
+      }
+    );
+    await submitTask(t4DupStudentCall.req, t4DupStudentCall.res);
+    assert(t4DupStudentCall.getStatus() === 400, 'Task 4 prevents duplicate student entries');
+
+    const t4ValidCall = mockReqRes(
+      decTask4._id.toString(),
+      { id: testAmb._id, srid: testAmb.srid },
+      {
+        linkedinInterviewPostUrl: 'https://www.linkedin.com/posts/tanishk_interview_post',
+        studentEntries: [
+          {
+            entryId: 'stu-entry-1',
+            studentName: 'Neha Verma',
+            studentIdentifier: 'neha@college.edu',
+            youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+          },
+          {
+            entryId: 'stu-entry-2',
+            studentName: 'Rohan Das',
+            studentIdentifier: 'SR-USER-509',
+            youtubeUrl: 'https://youtu.be/oHg5SJYRHA0',
+          },
+        ],
+      }
+    );
+    await submitTask(t4ValidCall.req, t4ValidCall.res);
+    assert(
+      t4ValidCall.getStatus() === 201 &&
+        t4ValidCall.getData()?.submission?.submissionData?.studentEntries?.length === 2,
+      'Task 4 accepts multiple YouTube entries + LinkedIn Interview Activity Post URL'
+    );
+
+    const t4SubId = t4ValidCall.getData().submission._id.toString();
+    const verifyEntry1Call = mockControllerCall(
+      { submissionId: t4SubId, entryId: 'stu-entry-1' },
+      adminAuthUser,
+      { status: 'approved' }
+    );
+    await verifyStudentEntryAdmin(verifyEntry1Call.req, verifyEntry1Call.res);
+
+    const verifyEntry2Call = mockControllerCall(
+      { submissionId: t4SubId, entryId: 'stu-entry-2' },
+      adminAuthUser,
+      { status: 'rejected', reason: 'Scripted yes/no without demonstration' }
+    );
+    await verifyStudentEntryAdmin(verifyEntry2Call.req, verifyEntry2Call.res);
+
+    assert(
+      verifyEntry1Call.getStatus() === 200 &&
+        verifyEntry2Call.getStatus() === 200 &&
+        verifyEntry2Call.getData()?.studentSummary?.approvedCount === 1 &&
+        verifyEntry2Call.getData()?.studentSummary?.suggestedPoints === 20,
+      'Admin per-student verification approves 1, rejects 1, and computes 20 pts'
+    );
+
+    const ambBeforeT4Review = await Ambassador.findById(testAmb._id).lean();
+    const t4ReviewCall = mockControllerCall(
+      { submissionId: t4SubId },
+      adminAuthUser,
+      { action: 'approve', feedback: '1 of 2 student demos verified.' }
+    );
+    await reviewSubmissionAdmin(t4ReviewCall.req, t4ReviewCall.res);
+    const ambAfterT4Review = await Ambassador.findById(testAmb._id).lean();
+    assert(
+      t4ReviewCall.getStatus() === 200 &&
+        t4ReviewCall.getData()?.submission?.awardedPoints === 20 &&
+        ambAfterT4Review!.totalPoints === ambBeforeT4Review!.totalPoints + 20,
+      'Task 4 review awards 20 pts per approved student (never auto-awarding 400 pts)'
+    );
+
+    await CourseSale.findByIdAndDelete(cancelledOrder._id);
 
     // Clean up test records
     await Ambassador.findByIdAndDelete(testAmb._id);

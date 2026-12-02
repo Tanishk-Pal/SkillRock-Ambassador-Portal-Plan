@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
+import crypto from 'crypto';
 import { Task } from '../models/Task';
 import { TaskSubmission } from '../models/TaskSubmission';
+import { CourseSale } from '../models/CourseSale';
 
 export const getTaskSubmissionType = (task: {
   title?: string;
@@ -143,7 +145,7 @@ export const submitTask = async (req: Request, res: Response) => {
     const taskType = getTaskSubmissionType(task);
     const body = req.body;
 
-    // Helper for URL validation
+    // Helpers for URL validation
     const isValidUrl = (val: string) => {
       if (!val || typeof val !== 'string') return false;
       try {
@@ -152,6 +154,51 @@ export const submitTask = async (req: Request, res: Response) => {
       } catch {
         return false;
       }
+    };
+
+    const isValidPlatformUrl = (val: string, allowedHosts: string[]) => {
+      if (!isValidUrl(val)) return false;
+      try {
+        const host = new URL(val.trim()).hostname.toLowerCase();
+        return allowedHosts.some((h) => host === h || host.endsWith(`.${h}`));
+      } catch {
+        return false;
+      }
+    };
+
+    const extractYouTubeVideoId = (val: string): string | null => {
+      if (!isValidUrl(val)) return null;
+      try {
+        const u = new URL(val.trim());
+        const host = u.hostname.toLowerCase();
+        const isYtHost =
+          host === 'youtu.be' ||
+          host === 'youtube.com' ||
+          host.endsWith('.youtube.com') ||
+          host === 'youtube-nocookie.com' ||
+          host.endsWith('.youtube-nocookie.com');
+        if (!isYtHost) return null;
+
+        if (host === 'youtu.be') {
+          const id = u.pathname.replace(/^\/+/, '').split('/')[0];
+          return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+        }
+
+        const vParam = u.searchParams.get('v');
+        if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) {
+          return vParam;
+        }
+
+        const pathMatch = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([a-zA-Z0-9_-]{11})(?:\/|$)/i);
+        return pathMatch ? pathMatch[1] : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const normalizeUrlKey = (val: string) => {
+      const u = new URL(val.trim());
+      return `${u.origin.toLowerCase()}${u.pathname.replace(/\/+$/, '').toLowerCase()}${u.search}`;
     };
 
     const submissionData: any = {
@@ -169,33 +216,42 @@ export const submitTask = async (req: Request, res: Response) => {
     }
     submissionData.filePaths = filePaths;
 
-    // Task-Specific Backend Validations
+    // Task-Specific Backend Validations (December 2026 Structure)
     if (taskType === 'reel_challenge') {
-      const { instagramReelUrl, linkedinPostUrl, driveVideoUrl } = body;
+      const { instagramReelUrl, linkedinPostUrl, reelDescription, driveVideoUrl } = body;
 
-      if (!instagramReelUrl || !isValidUrl(instagramReelUrl)) {
+      if (!instagramReelUrl || !isValidPlatformUrl(instagramReelUrl, ['instagram.com'])) {
         return res.status(400).json({
           success: false,
-          message: 'Instagram Reel URL is required and must be a valid URL (e.g. https://www.instagram.com/reel/...).',
+          message: 'Instagram Reel URL is required and must be a valid Instagram URL (e.g. https://www.instagram.com/reel/...).',
         });
       }
 
-      if (!linkedinPostUrl || !isValidUrl(linkedinPostUrl)) {
+      if (!linkedinPostUrl || !isValidPlatformUrl(linkedinPostUrl, ['linkedin.com', 'lnkd.in'])) {
         return res.status(400).json({
           success: false,
-          message: 'LinkedIn Post URL is required and must be a valid URL (e.g. https://www.linkedin.com/posts/...).',
+          message: 'LinkedIn Reel/Post URL is required and must be a valid LinkedIn URL (e.g. https://www.linkedin.com/posts/...).',
+        });
+      }
+
+      const cleanReelDesc = typeof reelDescription === 'string' ? reelDescription.trim() : '';
+      if (!cleanReelDesc || cleanReelDesc.length < 10) {
+        return res.status(400).json({
+          success: false,
+          message: 'A short description of the reel (at least 10 characters) is required.',
         });
       }
 
       if (driveVideoUrl && !isValidUrl(driveVideoUrl)) {
         return res.status(400).json({
           success: false,
-          message: 'Google Drive Video URL must be a valid URL if provided.',
+          message: 'Backup video URL must be a valid URL if provided.',
         });
       }
 
       submissionData.instagramReelUrl = instagramReelUrl.trim();
       submissionData.linkedinPostUrl = linkedinPostUrl.trim();
+      submissionData.reelDescription = cleanReelDesc;
       if (driveVideoUrl) submissionData.driveVideoUrl = driveVideoUrl.trim();
       submissionData.links = [
         instagramReelUrl.trim(),
@@ -203,111 +259,206 @@ export const submitTask = async (req: Request, res: Response) => {
         ...(driveVideoUrl ? [driveVideoUrl.trim()] : []),
       ];
     } else if (taskType === 'monthly_highlight') {
-      const { linkedinPostUrl, driveCarouselUrl } = body;
+      const { linkedinPost1Url, linkedinPost2Url, driveCarouselUrl } = body;
 
-      if (!linkedinPostUrl || !isValidUrl(linkedinPostUrl)) {
+      if (!linkedinPost1Url || !isValidPlatformUrl(linkedinPost1Url, ['linkedin.com', 'lnkd.in'])) {
         return res.status(400).json({
           success: false,
-          message: 'LinkedIn Post URL is required and must be a valid URL (e.g. https://www.linkedin.com/posts/...).',
+          message: 'LinkedIn Post 1 URL (Welcome Kit Unboxing) is required and must be a valid LinkedIn URL.',
+        });
+      }
+
+      if (!linkedinPost2Url || !isValidPlatformUrl(linkedinPost2Url, ['linkedin.com', 'lnkd.in'])) {
+        return res.status(400).json({
+          success: false,
+          message: 'LinkedIn Post 2 URL (My Student Ambassador Journey) is required and must be a valid LinkedIn URL.',
+        });
+      }
+
+      if (normalizeUrlKey(linkedinPost1Url) === normalizeUrlKey(linkedinPost2Url)) {
+        return res.status(400).json({
+          success: false,
+          message: 'LinkedIn Post 1 and Post 2 must be two separate, distinct LinkedIn post URLs.',
         });
       }
 
       if (driveCarouselUrl && !isValidUrl(driveCarouselUrl)) {
         return res.status(400).json({
           success: false,
-          message: 'Google Drive Carousel URL must be a valid URL if provided.',
+          message: 'Carousel URL must be a valid URL if provided.',
         });
       }
 
-      submissionData.linkedinPostUrl = linkedinPostUrl.trim();
+      submissionData.linkedinPost1Url = linkedinPost1Url.trim();
+      submissionData.linkedinPost2Url = linkedinPost2Url.trim();
+      submissionData.linkedinPostUrl = linkedinPost1Url.trim();
       if (driveCarouselUrl) submissionData.driveCarouselUrl = driveCarouselUrl.trim();
       submissionData.links = [
-        linkedinPostUrl.trim(),
+        linkedinPost1Url.trim(),
+        linkedinPost2Url.trim(),
         ...(driveCarouselUrl ? [driveCarouselUrl.trim()] : []),
       ];
     } else if (taskType === 'campus_growth') {
-      const { studentsReached, registrationsGenerated, studentsLearningStarted } = body;
+      const { linkedinInterviewPostUrl } = body;
 
-      if (studentsReached === undefined || isNaN(Number(studentsReached)) || Number(studentsReached) < 0) {
+      if (!linkedinInterviewPostUrl || !isValidPlatformUrl(linkedinInterviewPostUrl, ['linkedin.com', 'lnkd.in'])) {
         return res.status(400).json({
           success: false,
-          message: 'Number of Students Reached is required and must be a valid number.',
+          message: 'Mandatory LinkedIn Interview Activity Post URL is required and must be a valid LinkedIn URL.',
         });
       }
 
-      if (registrationsGenerated === undefined || isNaN(Number(registrationsGenerated)) || Number(registrationsGenerated) < 0) {
-        return res.status(400).json({
-          success: false,
-          message: 'Number of Registrations Generated is required and must be a valid number.',
-        });
-      }
-
-      if (studentsLearningStarted === undefined || isNaN(Number(studentsLearningStarted)) || Number(studentsLearningStarted) < 0) {
-        return res.status(400).json({
-          success: false,
-          message: 'Number of Students Who Started Learning is required and must be a valid number.',
-        });
-      }
-
-      // Drive video links
-      let rawDriveLinks: string[] = [];
-      if (Array.isArray(body.driveVideoLinks)) {
-        rawDriveLinks = body.driveVideoLinks;
-      } else if (typeof body.driveVideoLinks === 'string') {
+      let rawEntries: any[] = [];
+      if (Array.isArray(body.studentEntries)) {
+        rawEntries = body.studentEntries;
+      } else if (typeof body.studentEntries === 'string') {
         try {
-          rawDriveLinks = JSON.parse(body.driveVideoLinks);
+          const parsed = JSON.parse(body.studentEntries);
+          if (Array.isArray(parsed)) rawEntries = parsed;
         } catch {
-          rawDriveLinks = [body.driveVideoLinks];
-        }
-      } else if (body.driveVideoLink1) {
-        rawDriveLinks = [body.driveVideoLink1, body.driveVideoLink2, body.driveVideoLink3].filter(Boolean);
-      }
-
-      const cleanDriveLinks = rawDriveLinks.map((l) => (typeof l === 'string' ? l.trim() : '')).filter(Boolean);
-
-      if (cleanDriveLinks.length === 0 || !isValidUrl(cleanDriveLinks[0])) {
-        return res.status(400).json({
-          success: false,
-          message: 'Google Drive Video Link 1 is required and must be a valid URL.',
-        });
-      }
-
-      for (let i = 0; i < cleanDriveLinks.length; i++) {
-        if (!isValidUrl(cleanDriveLinks[i])) {
           return res.status(400).json({
             success: false,
-            message: `Google Drive Video Link #${i + 1} is not a valid URL.`,
+            message: 'Invalid student entries format.',
           });
         }
       }
 
-      submissionData.studentsReached = Number(studentsReached);
-      submissionData.registrationsGenerated = Number(registrationsGenerated);
-      submissionData.studentsLearningStarted = Number(studentsLearningStarted);
-      submissionData.driveVideoLinks = cleanDriveLinks;
-      submissionData.links = cleanDriveLinks;
+      if (rawEntries.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'At least 1 student interview & demonstration entry is required.',
+        });
+      }
+
+      if (rawEntries.length > 20) {
+        return res.status(400).json({
+          success: false,
+          message: 'Maximum 20 student entries allowed (up to 400 points).',
+        });
+      }
+
+      const seenIdentifiers = new Set<string>();
+      const seenVideoIds = new Set<string>();
+      const normalizedEntries: any[] = [];
+
+      for (let i = 0; i < rawEntries.length; i++) {
+        const item = rawEntries[i] || {};
+        const studentName = typeof item.studentName === 'string' ? item.studentName.trim() : '';
+        const studentIdentifier = typeof item.studentIdentifier === 'string' ? item.studentIdentifier.trim() : '';
+        const youtubeUrl = typeof item.youtubeUrl === 'string' ? item.youtubeUrl.trim() : '';
+
+        if (!studentName) {
+          return res.status(400).json({
+            success: false,
+            message: `Student #${i + 1}: Student Name is required.`,
+          });
+        }
+        if (!studentIdentifier) {
+          return res.status(400).json({
+            success: false,
+            message: `Student #${i + 1}: College Email or SkillRock User ID is required.`,
+          });
+        }
+
+        const ytId = extractYouTubeVideoId(youtubeUrl);
+        if (!ytId) {
+          return res.status(400).json({
+            success: false,
+            message: `Student #${i + 1}: Please provide a valid YouTube video URL (youtube.com/watch?v=..., youtu.be/..., etc.).`,
+          });
+        }
+
+        const idKey = studentIdentifier.toLowerCase();
+        if (seenIdentifiers.has(idKey)) {
+          return res.status(400).json({
+            success: false,
+            message: `Duplicate student entry detected for "${studentIdentifier}". Each student may only be submitted once.`,
+          });
+        }
+        seenIdentifiers.add(idKey);
+
+        if (seenVideoIds.has(ytId)) {
+          return res.status(400).json({
+            success: false,
+            message: `Duplicate YouTube video URL detected at Student #${i + 1}. Each student requires a separate demonstration video.`,
+          });
+        }
+        seenVideoIds.add(ytId);
+
+        normalizedEntries.push({
+          entryId: typeof item.entryId === 'string' && item.entryId.trim() ? item.entryId.trim() : crypto.randomUUID(),
+          studentName,
+          studentIdentifier,
+          youtubeUrl,
+          verificationStatus: 'pending',
+          rejectionReason: '',
+        });
+      }
+
+      submissionData.linkedinInterviewPostUrl = linkedinInterviewPostUrl.trim();
+      submissionData.studentEntries = normalizedEntries;
+      submissionData.links = [
+        linkedinInterviewPostUrl.trim(),
+        ...normalizedEntries.map((e) => e.youtubeUrl),
+      ];
     } else if (taskType === 'affiliate_sales') {
-      const { coursesPromotedCount, salesGeneratedCount, courseNames } = body;
+      const { salesGeneratedCount, orderReferenceId, coursesPromotedCount, courseNames } = body;
 
-      if (coursesPromotedCount === undefined || isNaN(Number(coursesPromotedCount)) || Number(coursesPromotedCount) < 0) {
+      const parsedSalesCount = Number(salesGeneratedCount);
+      if (salesGeneratedCount === undefined || !Number.isInteger(parsedSalesCount) || parsedSalesCount < 1) {
         return res.status(400).json({
           success: false,
-          message: 'Number of Courses Promoted is required and must be a valid number.',
+          message: 'Number of successful paid sales is required and must be at least 1.',
         });
       }
 
-      if (salesGeneratedCount === undefined || isNaN(Number(salesGeneratedCount)) || Number(salesGeneratedCount) < 0) {
+      const cleanOrderRef = typeof orderReferenceId === 'string' ? orderReferenceId.trim() : '';
+      if (!cleanOrderRef || cleanOrderRef.length < 3) {
         return res.status(400).json({
           success: false,
-          message: 'Number of Course Sales Generated is required and must be a valid number.',
+          message: 'A valid Order / Reference ID is required.',
         });
       }
 
-      if (!courseNames || typeof courseNames !== 'string' || !courseNames.trim()) {
+      const normalizedOrderRef = cleanOrderRef.toUpperCase();
+
+      // Prevent duplicate sale claims across submissions
+      const duplicateClaimQuery: any = {
+        'submissionData.orderReferenceIdNormalized': normalizedOrderRef,
+      };
+      if (existingSubmission) {
+        duplicateClaimQuery._id = { $ne: existingSubmission._id };
+      }
+      const existingClaim = await TaskSubmission.findOne(duplicateClaimQuery).lean();
+      if (existingClaim) {
         return res.status(400).json({
           success: false,
-          message: 'Course Names are required (e.g. "Full Stack Web Development, Python Mastery").',
+          message: `Order / Reference ID "${cleanOrderRef}" has already been claimed. Duplicate sale claims are not allowed.`,
         });
+      }
+
+      // Cross-check against CourseSale records if present
+      const escapedOrderRef = cleanOrderRef.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const matchedSale = await CourseSale.findOne({
+        $or: [
+          { orderId: { $regex: `^${escapedOrderRef}$`, $options: 'i' } },
+          { paymentId: { $regex: `^${escapedOrderRef}$`, $options: 'i' } },
+        ],
+      }).lean();
+
+      if (matchedSale) {
+        if (matchedSale.paymentStatus === 'cancelled' || matchedSale.paymentStatus === 'refunded') {
+          return res.status(400).json({
+            success: false,
+            message: `Order "${cleanOrderRef}" is marked as ${matchedSale.paymentStatus}. Cancelled or refunded orders do not qualify.`,
+          });
+        }
+        if (srid && matchedSale.srid && matchedSale.srid.toUpperCase() !== String(srid).toUpperCase()) {
+          return res.status(400).json({
+            success: false,
+            message: `Order "${cleanOrderRef}" is not attributed to your SRID (${srid}).`,
+          });
+        }
       }
 
       let promoLinks: string[] = [];
@@ -315,15 +466,28 @@ export const submitTask = async (req: Request, res: Response) => {
         if (Array.isArray(body.promotionalUrls)) {
           promoLinks = body.promotionalUrls;
         } else if (typeof body.promotionalUrls === 'string') {
-          promoLinks = body.promotionalUrls.split('\n').map((l: string) => l.trim()).filter(Boolean);
+          try {
+            const parsedPromo = JSON.parse(body.promotionalUrls);
+            promoLinks = Array.isArray(parsedPromo) ? parsedPromo : [];
+          } catch {
+            promoLinks = body.promotionalUrls.split('\n').map((l: string) => l.trim()).filter(Boolean);
+          }
         }
       }
 
-      submissionData.coursesPromotedCount = Number(coursesPromotedCount);
-      submissionData.salesGeneratedCount = Number(salesGeneratedCount);
-      submissionData.courseNames = courseNames.trim();
-      submissionData.promotionalUrls = promoLinks;
-      submissionData.links = promoLinks;
+      submissionData.salesGeneratedCount = parsedSalesCount;
+      submissionData.orderReferenceId = cleanOrderRef;
+      submissionData.orderReferenceIdNormalized = normalizedOrderRef;
+      if (coursesPromotedCount !== undefined && !isNaN(Number(coursesPromotedCount))) {
+        submissionData.coursesPromotedCount = Number(coursesPromotedCount);
+      }
+      if (typeof courseNames === 'string' && courseNames.trim()) {
+        submissionData.courseNames = courseNames.trim();
+      }
+      if (promoLinks.length > 0) {
+        submissionData.promotionalUrls = promoLinks;
+        submissionData.links = promoLinks;
+      }
     } else {
       // Custom / Fallback task
       let links: string[] = [];

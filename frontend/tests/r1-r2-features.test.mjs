@@ -505,6 +505,96 @@ export async function runR1R2FeatureTests(options = {}) {
       }
     });
 
+    // =========================================================================
+    // GROUP 3: December 2026 Task Forms & Task 4 Per-Student Verification
+    // =========================================================================
+    runner.setGroup('Group 3: December 2026 Task Forms & Per-Student Admin Verification');
+
+    await runner.runTest('3.1 Task 1 (Course Sales), Task 3 (2 LinkedIn Posts), Task 4 (Multi-YouTube + Add Another Video) render cleanly', async () => {
+      await page.setViewport({ width: 1024, height: 800, mobile: false });
+      await page.navigate(`${baseUrl}/login`);
+      await page.seedAuth(mockAmbassadorUser, 'mock-e2e-token-xyz');
+      await page.navigate(`${baseUrl}/tasks`);
+      await page.waitForSelector('h4', { timeout: 5000 });
+      await sleep(200);
+
+      // Task 1: affiliate_sales shows Successful Sales & Order/Reference ID
+      await page.evaluate(`
+        (() => {
+          const cards = Array.from(document.querySelectorAll('div.rounded-3xl'));
+          const c = cards.find(el => el.textContent.includes('SkillRock Affiliate & Earn Challenge'));
+          c.querySelector('button').click();
+        })()
+      `);
+      await page.waitForSelector('input[placeholder*="ORD-"]', { timeout: 3000 });
+      await page.click('button[title="Close modal"]');
+      await sleep(150);
+
+      // Task 3: monthly_highlight shows two distinct LinkedIn inputs
+      await page.evaluate(`
+        (() => {
+          const cards = Array.from(document.querySelectorAll('div.rounded-3xl'));
+          const c = cards.find(el => el.textContent.includes('SkillRock Ambassador Monthly Highlight'));
+          c.querySelector('button').click();
+        })()
+      `);
+      await page.waitForSelector('input[placeholder*="welcome-kit"]', { timeout: 3000 });
+      const hasPost2 = await page.evaluate(`Boolean(document.querySelector('input[placeholder*="ambassador-journey"]'))`);
+      if (!hasPost2) {
+        throw new Error('LinkedIn Post 2 input missing on monthly_highlight form');
+      }
+      await page.click('button[title="Close modal"]');
+      await sleep(150);
+
+      // Task 4: campus_growth shows LinkedIn Interview URL, YouTube URL, and Add Another Video button
+      await page.evaluate(`
+        (() => {
+          const cards = Array.from(document.querySelectorAll('div.rounded-3xl'));
+          const c = cards.find(el => el.textContent.includes('Student Interview & Product Demonstration'));
+          c.querySelector('button').click();
+        })()
+      `);
+      await page.waitForSelector('[data-testid="add-another-video-btn"]', { timeout: 3000 });
+      await page.click('[data-testid="add-another-video-btn"]');
+      await sleep(150);
+
+      const t4Check = await page.evaluate(`
+        (() => ({
+          rowCount: document.querySelectorAll('[data-testid^="student-entry-row-"]').length,
+          hasLinkedInInterview: Boolean(document.querySelector('input[placeholder*="interview-activity"]')),
+          hasYouTubeInput: Boolean(document.querySelector('input[placeholder*="youtube.com"]')),
+        }))()
+      `);
+      if (t4Check.rowCount !== 2 || !t4Check.hasLinkedInInterview || !t4Check.hasYouTubeInput) {
+        throw new Error(`Task 4 form validation failed: ${JSON.stringify(t4Check)}`);
+      }
+      await page.click('button[title="Close modal"]');
+      await sleep(150);
+    });
+
+    await runner.runTest('3.2 Admin SubmissionsReview verifies Task 4 student entries individually and calculates 20 pts/student', async () => {
+      await page.setViewport({ width: 1024, height: 800, mobile: false });
+      await page.navigate(`${baseUrl}/admin/login`);
+      await page.seedAuth(mockAdminUser, 'mock-admin-token-xyz');
+      await page.navigate(`${baseUrl}/admin/submissions`);
+      await page.waitForSelector('[data-testid="approve-student-entry-mock-stu-1"]', { timeout: 5000 });
+      await sleep(150);
+
+      // Approve student 1 (+20 pts)
+      await page.click('[data-testid="approve-student-entry-mock-stu-1"]');
+      await sleep(250);
+
+      const cardState = await page.evaluate(`
+        (() => {
+          const card = document.querySelector('[data-testid="delete-submission-sub-interview-105"]').closest('div.rounded-3xl');
+          return card ? card.textContent : '';
+        })()
+      `);
+      if (!cardState.includes('Approved: 1 (+20 pts)') || !cardState.includes('Approve (+20 pts)')) {
+        throw new Error(`Expected Task 4 card to compute +20 pts after approving 1 student, got: ${cardState.slice(0, 300)}`);
+      }
+    });
+
     return runner.summary();
   } finally {
     if (browser) {

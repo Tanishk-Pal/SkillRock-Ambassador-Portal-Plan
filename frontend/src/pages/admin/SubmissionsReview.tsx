@@ -21,6 +21,8 @@ import {
   Trash2,
   AlertTriangle,
   ShieldCheck,
+  Users,
+  Youtube,
   X,
 } from 'lucide-react';
 import { getTaskSubmissionType } from '../../components/TaskSubmissionModal';
@@ -51,6 +53,9 @@ export const SubmissionsReview: React.FC = () => {
   const [deletingSubmission, setDeletingSubmission] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [actionBanner, setActionBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [verifyingEntryKey, setVerifyingEntryKey] = useState<string | null>(null);
+  const [entryRejectTarget, setEntryRejectTarget] = useState<{ subId: string; entryId: string; studentName: string } | null>(null);
+  const [entryRejectReason, setEntryRejectReason] = useState('');
 
   const fetchSubmissions = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -80,7 +85,54 @@ export const SubmissionsReview: React.FC = () => {
         : ''
     );
     const hasPriorPoints = Number(sub.priorTaskPointsAwarded || 0) > 0 && sub.status !== 'approved';
-    setCustomPoints(hasPriorPoints ? '0' : String(sub.taskId?.points ?? 150));
+    const studentEntries = Array.isArray(sub.submissionData?.studentEntries)
+      ? sub.submissionData.studentEntries
+      : null;
+
+    if (hasPriorPoints) {
+      setCustomPoints('0');
+    } else if (studentEntries) {
+      const approvedCount = studentEntries.filter((entry: any) => entry?.verificationStatus === 'approved').length;
+      setCustomPoints(String(Math.min(approvedCount, 20) * 20));
+    } else {
+      setCustomPoints(String(sub.taskId?.points ?? 150));
+    }
+  };
+
+  const handleVerifyStudentEntry = async (
+    subId: string,
+    entryId: string,
+    status: 'approved' | 'rejected' | 'pending',
+    reason?: string
+  ) => {
+    const key = `${subId}:${entryId}`;
+    setVerifyingEntryKey(key);
+    try {
+      const res = await adminAPI.verifyStudentEntry(subId, entryId, { status, reason });
+      if (res.data.success && res.data.submission) {
+        setSubmissions((prev) =>
+          prev.map((item) =>
+            item._id === subId
+              ? { ...item, submissionData: res.data.submission.submissionData }
+              : item
+          )
+        );
+        const suggestedPts = res.data.studentSummary?.suggestedPoints ?? 0;
+        setActionBanner({
+          type: 'success',
+          message: `${res.data.message} Current verified Task 4 score: ${suggestedPts} pts (${res.data.studentSummary?.approvedCount ?? 0} approved × 20 pts).`,
+        });
+        setEntryRejectTarget(null);
+        setEntryRejectReason('');
+      }
+    } catch (err: any) {
+      setActionBanner({
+        type: 'error',
+        message: err.response?.data?.message || 'Failed to update student entry status.',
+      });
+    } finally {
+      setVerifyingEntryKey(null);
+    }
   };
 
   const handleConfirmReview = async (e: React.FormEvent) => {
@@ -357,12 +409,17 @@ export const SubmissionsReview: React.FC = () => {
 
                 {/* TASK-SPECIFIC SUBMISSION DETAILS */}
                 <div className="bg-slate-900/90 p-5 rounded-2xl border border-slate-700/80 space-y-4">
-                  {/* TYPE 1: Reel Challenge */}
+                  {/* TYPE 1: Reel Challenge (Task 2 — Awareness Reel) */}
                   {sType === 'reel_challenge' && (
                     <div className="space-y-4">
-                      <div className="flex items-center gap-2 text-pink-400 font-bold text-xs uppercase tracking-wider">
-                        <Instagram className="w-4 h-4" />
-                        <span>Reel Creation Challenge Submission Details</span>
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div className="flex items-center gap-2 text-pink-400 font-bold text-xs uppercase tracking-wider">
+                          <Instagram className="w-4 h-4" />
+                          <span>SkillRock Awareness Reel Submission Details</span>
+                        </div>
+                        <span className="text-[10px] font-semibold text-slate-400 bg-slate-800 px-2.5 py-0.5 rounded-full border border-slate-700">
+                          Rubric: 100 demo + 30 features + 20 IG &amp; LinkedIn = 150 pts
+                        </span>
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -391,7 +448,7 @@ export const SubmissionsReview: React.FC = () => {
                         <div className="bg-slate-800/80 p-3.5 rounded-xl border border-blue-500/30 space-y-1">
                           <span className="text-[11px] font-bold text-blue-300 flex items-center gap-1.5">
                             <Linkedin className="w-3.5 h-3.5" />
-                            LinkedIn Post URL (Required):
+                            LinkedIn Reel / Post URL (Required):
                           </span>
                           {sData.linkedinPostUrl ? (
                             <a
@@ -409,20 +466,32 @@ export const SubmissionsReview: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Google Drive Video URL (Optional) */}
-                      {sData.googleDriveVideoUrl && (
+                      {/* Short Description of the Reel */}
+                      {sData.reelDescription && (
+                        <div className="bg-slate-800/70 p-3.5 rounded-xl border border-slate-700 text-xs space-y-1">
+                          <span className="text-[11px] font-bold text-indigo-300 block">
+                            Short Description of the Reel:
+                          </span>
+                          <p className="text-slate-200 whitespace-pre-wrap leading-relaxed">
+                            {sData.reelDescription}
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Google Drive Video URL (Legacy Optional) */}
+                      {(sData.googleDriveVideoUrl || sData.driveVideoUrl) && (
                         <div className="bg-slate-800/60 p-3 rounded-xl border border-slate-700 text-xs space-y-1.5">
                           <div className="flex items-center justify-between">
                             <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
                               <Video className="w-3.5 h-3.5 text-indigo-400" />
-                              Google Drive Original Video File:
+                              Backup Video File URL:
                             </span>
                             <button
                               onClick={() =>
                                 setVideoModalData({
                                   isOpen: true,
                                   title: `${amb?.name || 'Ambassador'} — Reel Video`,
-                                  url: sData.googleDriveVideoUrl,
+                                  url: sData.googleDriveVideoUrl || sData.driveVideoUrl,
                                   srid: sub.srid || amb?.srid,
                                   college: amb?.college,
                                 })
@@ -434,12 +503,12 @@ export const SubmissionsReview: React.FC = () => {
                             </button>
                           </div>
                           <a
-                            href={sData.googleDriveVideoUrl}
+                            href={sData.googleDriveVideoUrl || sData.driveVideoUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-indigo-400 hover:text-indigo-300 flex items-center gap-1.5 underline break-all"
                           >
-                            <span>{sData.googleDriveVideoUrl}</span>
+                            <span>{sData.googleDriveVideoUrl || sData.driveVideoUrl}</span>
                             <ExternalLink className="w-3 h-3 shrink-0" />
                           </a>
                         </div>
@@ -447,29 +516,34 @@ export const SubmissionsReview: React.FC = () => {
                     </div>
                   )}
 
-                  {/* TYPE 2: Monthly Highlight */}
+                  {/* TYPE 2: Monthly Highlight (Task 3 — LinkedIn Personal Branding) */}
                   {sType === 'monthly_highlight' && (
                     <div className="space-y-4">
-                      <div className="flex items-center gap-2 text-blue-400 font-bold text-xs uppercase tracking-wider">
-                        <Linkedin className="w-4 h-4" />
-                        <span>Monthly Highlight Submission Details</span>
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div className="flex items-center gap-2 text-blue-400 font-bold text-xs uppercase tracking-wider">
+                          <Linkedin className="w-4 h-4" />
+                          <span>LinkedIn Personal Branding Submission Details</span>
+                        </div>
+                        <span className="text-[10px] font-semibold text-slate-400 bg-slate-800 px-2.5 py-0.5 rounded-full border border-slate-700">
+                          Post 1 (100 pts) + Post 2 (100 pts) = 200 pts
+                        </span>
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {/* LinkedIn Post Link */}
+                        {/* Post 1 — Welcome Kit Unboxing */}
                         <div className="bg-slate-800/80 p-3.5 rounded-xl border border-blue-500/30 space-y-1">
                           <span className="text-[11px] font-bold text-blue-300 flex items-center gap-1.5">
                             <Linkedin className="w-3.5 h-3.5" />
-                            Published LinkedIn Post URL:
+                            Post 1 — Welcome Kit Unboxing (100 pts):
                           </span>
-                          {sData.linkedinPostUrl ? (
+                          {(sData.linkedinPost1Url || sData.linkedinPostUrl) ? (
                             <a
-                              href={sData.linkedinPostUrl}
+                              href={sData.linkedinPost1Url || sData.linkedinPostUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1.5 font-medium break-all underline"
                             >
-                              <span>{sData.linkedinPostUrl}</span>
+                              <span>{sData.linkedinPost1Url || sData.linkedinPostUrl}</span>
                               <ExternalLink className="w-3 h-3 shrink-0" />
                             </a>
                           ) : (
@@ -477,20 +551,41 @@ export const SubmissionsReview: React.FC = () => {
                           )}
                         </div>
 
-                        {/* Drive Carousel PDF */}
-                        {sData.googleDriveCarouselPdfUrl && (
-                          <div className="bg-slate-800/80 p-3.5 rounded-xl border border-slate-700 space-y-1">
+                        {/* Post 2 — My Student Ambassador Journey */}
+                        <div className="bg-slate-800/80 p-3.5 rounded-xl border border-indigo-500/30 space-y-1">
+                          <span className="text-[11px] font-bold text-indigo-300 flex items-center gap-1.5">
+                            <Linkedin className="w-3.5 h-3.5" />
+                            Post 2 — Student Ambassador Journey (100 pts):
+                          </span>
+                          {sData.linkedinPost2Url ? (
+                            <a
+                              href={sData.linkedinPost2Url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1.5 font-medium break-all underline"
+                            >
+                              <span>{sData.linkedinPost2Url}</span>
+                              <ExternalLink className="w-3 h-3 shrink-0" />
+                            </a>
+                          ) : (
+                            <span className="text-xs text-amber-400">Not provided</span>
+                          )}
+                        </div>
+
+                        {/* Legacy Drive Carousel PDF */}
+                        {(sData.googleDriveCarouselPdfUrl || sData.driveCarouselUrl) && (
+                          <div className="bg-slate-800/80 p-3.5 rounded-xl border border-slate-700 space-y-1 md:col-span-2">
                             <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
                               <FileText className="w-3.5 h-3.5 text-indigo-400" />
                               Drive Carousel PDF URL:
                             </span>
                             <a
-                              href={sData.googleDriveCarouselPdfUrl}
+                              href={sData.googleDriveCarouselPdfUrl || sData.driveCarouselUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1.5 underline break-all"
                             >
-                              <span>{sData.googleDriveCarouselPdfUrl}</span>
+                              <span>{sData.googleDriveCarouselPdfUrl || sData.driveCarouselUrl}</span>
                               <ExternalLink className="w-3 h-3 shrink-0" />
                             </a>
                           </div>
@@ -499,108 +594,318 @@ export const SubmissionsReview: React.FC = () => {
                     </div>
                   )}
 
-                  {/* TYPE 3: Campus Growth */}
+                  {/* TYPE 3: Campus Growth / Task 4 Student Interview & Product Demonstration */}
                   {sType === 'campus_growth' && (
                     <div className="space-y-4">
-                      <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs uppercase tracking-wider">
-                        <TrendingUp className="w-4 h-4" />
-                        <span>Campus Growth Challenge Metrics & Videos</span>
-                      </div>
+                      {Array.isArray(sData.studentEntries) ? (
+                        <>
+                          {(() => {
+                            const entries: any[] = sData.studentEntries;
+                            const approvedCnt = entries.filter((e) => e.verificationStatus === 'approved').length;
+                            const rejectedCnt = entries.filter((e) => e.verificationStatus === 'rejected').length;
+                            const pendingCnt = entries.length - approvedCnt - rejectedCnt;
+                            const suggestedPts = Math.min(approvedCnt, 20) * 20;
 
-                      {/* 3 Metric KPI Cards */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div className="bg-slate-800/90 p-3.5 rounded-xl border border-slate-700 text-center">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                            Students Reached
-                          </span>
-                          <span className="text-xl font-black text-indigo-400">
-                            {sData.studentsReached !== undefined ? sData.studentsReached : '0'}
-                          </span>
-                        </div>
+                            return (
+                              <>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs uppercase tracking-wider">
+                                    <Users className="w-4 h-4" />
+                                    <span>Student Interview &amp; Product Demo Verification ({entries.length}/20)</span>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                      Approved: {approvedCnt} (+{suggestedPts} pts)
+                                    </span>
+                                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                      Pending: {pendingCnt}
+                                    </span>
+                                    {rejectedCnt > 0 && (
+                                      <span className="px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                                        Rejected: {rejectedCnt}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
 
-                        <div className="bg-slate-800/90 p-3.5 rounded-xl border border-slate-700 text-center">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                            Registrations Generated
-                          </span>
-                          <span className="text-xl font-black text-emerald-400">
-                            {sData.registrationsGenerated !== undefined ? sData.registrationsGenerated : '0'}
-                          </span>
-                        </div>
+                                {/* Mandatory LinkedIn Interview Activity Post */}
+                                <div className="bg-slate-800/80 p-3.5 rounded-xl border border-blue-500/30 space-y-1">
+                                  <span className="text-[11px] font-bold text-blue-300 flex items-center gap-1.5">
+                                    <Linkedin className="w-3.5 h-3.5" />
+                                    Mandatory LinkedIn Interview Activity Post URL (Required Evidence):
+                                  </span>
+                                  {sData.linkedinInterviewPostUrl ? (
+                                    <a
+                                      href={sData.linkedinInterviewPostUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1.5 font-medium break-all underline"
+                                    >
+                                      <span>{sData.linkedinInterviewPostUrl}</span>
+                                      <ExternalLink className="w-3 h-3 shrink-0" />
+                                    </a>
+                                  ) : (
+                                    <span className="text-xs text-red-400">Not provided</span>
+                                  )}
+                                </div>
 
-                        <div className="bg-slate-800/90 p-3.5 rounded-xl border border-slate-700 text-center">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                            Started Learning
-                          </span>
-                          <span className="text-xl font-black text-amber-400">
-                            {sData.studentsLearningStarted !== undefined ? sData.studentsLearningStarted : '0'}
-                          </span>
-                        </div>
-                      </div>
+                                {/* Per-Student Entries with Individual Approve/Reject */}
+                                <div className="space-y-2.5">
+                                  {entries.map((entry: any, idx: number) => {
+                                    const entryStatus = entry.verificationStatus || 'pending';
+                                    const isWorking = verifyingEntryKey === `${sub._id}:${entry.entryId}`;
+                                    const isRejectOpen =
+                                      entryRejectTarget?.subId === sub._id &&
+                                      entryRejectTarget?.entryId === entry.entryId;
 
-                      {/* Submitted Google Drive Video Links */}
-                      {sData.googleDriveVideoUrls && sData.googleDriveVideoUrls.length > 0 && (
-                        <div className="bg-slate-800/60 p-3.5 rounded-xl border border-slate-700 space-y-2">
-                          <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
-                            <Video className="w-3.5 h-3.5 text-indigo-400" />
-                            Submitted Google Drive Video Links ({sData.googleDriveVideoUrls.length}):
-                          </span>
-                          <div className="space-y-1.5">
-                            {sData.googleDriveVideoUrls.map((vUrl: string, idx: number) => (
-                              <div
-                                key={idx}
-                                className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-900 border border-slate-700/80 text-xs"
-                              >
-                                <span className="font-mono text-slate-400 font-bold">
-                                  Video #{idx + 1}:
+                                    return (
+                                      <div
+                                        key={entry.entryId || idx}
+                                        data-testid={`admin-student-entry-${sub._id}-${entry.entryId || idx}`}
+                                        className="p-3.5 rounded-xl bg-slate-800/75 border border-slate-700/90 space-y-2"
+                                      >
+                                        <div className="flex flex-wrap items-start justify-between gap-2">
+                                          <div className="space-y-0.5 min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                              <span className="text-[11px] font-mono font-bold text-indigo-300 bg-indigo-500/15 px-2 py-0.5 rounded-md border border-indigo-500/30">
+                                                Student #{idx + 1}
+                                              </span>
+                                              <span className="text-xs font-extrabold text-white">
+                                                {entry.studentName}
+                                              </span>
+                                              <span className="text-[11px] font-mono text-slate-400">
+                                                ({entry.studentIdentifier})
+                                              </span>
+                                            </div>
+                                          </div>
+
+                                          <span
+                                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                              entryStatus === 'approved'
+                                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                                                : entryStatus === 'rejected'
+                                                ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                                                : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                                            }`}
+                                          >
+                                            {entryStatus === 'approved'
+                                              ? 'APPROVED (+20 pts)'
+                                              : entryStatus === 'rejected'
+                                              ? 'REJECTED'
+                                              : 'PENDING REVIEW'}
+                                          </span>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 p-2.5 rounded-lg border border-slate-700/70">
+                                          <a
+                                            href={entry.youtubeUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="text-xs text-red-300 hover:text-red-200 underline break-all flex items-center gap-1.5 min-w-0 flex-1"
+                                          >
+                                            <Youtube className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                                            <span>{entry.youtubeUrl}</span>
+                                          </a>
+
+                                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setVideoModalData({
+                                                  isOpen: true,
+                                                  title: `${amb?.name || 'Ambassador'} — Student #${idx + 1}: ${entry.studentName}`,
+                                                  url: entry.youtubeUrl,
+                                                  srid: sub.srid || amb?.srid,
+                                                  college: amb?.college,
+                                                })
+                                              }
+                                              className="px-2.5 py-1 rounded bg-indigo-600/30 text-indigo-300 hover:bg-indigo-600/50 flex items-center gap-1 text-[11px] font-semibold"
+                                            >
+                                              <Video className="w-3 h-3" />
+                                              <span>Watch Video</span>
+                                            </button>
+
+                                            <button
+                                              type="button"
+                                              disabled={isWorking}
+                                              data-testid={`approve-student-entry-${entry.entryId}`}
+                                              onClick={() =>
+                                                handleVerifyStudentEntry(sub._id, entry.entryId, 'approved')
+                                              }
+                                              className={`px-2.5 py-1 rounded text-[11px] font-bold flex items-center gap-1 transition-colors disabled:opacity-50 ${
+                                                entryStatus === 'approved'
+                                                  ? 'bg-emerald-600 text-white'
+                                                  : 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/35 border border-emerald-500/30'
+                                              }`}
+                                            >
+                                              <CheckCircle className="w-3 h-3" />
+                                              <span>Approve (+20)</span>
+                                            </button>
+
+                                            <button
+                                              type="button"
+                                              disabled={isWorking}
+                                              data-testid={`reject-student-entry-${entry.entryId}`}
+                                              onClick={() => {
+                                                setEntryRejectTarget({
+                                                  subId: sub._id,
+                                                  entryId: entry.entryId,
+                                                  studentName: entry.studentName,
+                                                });
+                                                setEntryRejectReason(entry.rejectionReason || '');
+                                              }}
+                                              className={`px-2.5 py-1 rounded text-[11px] font-bold flex items-center gap-1 transition-colors disabled:opacity-50 ${
+                                                entryStatus === 'rejected'
+                                                  ? 'bg-rose-600 text-white'
+                                                  : 'bg-rose-500/20 text-rose-300 hover:bg-rose-500/35 border border-rose-500/30'
+                                              }`}
+                                            >
+                                              <XCircle className="w-3 h-3" />
+                                              <span>Reject</span>
+                                            </button>
+                                          </div>
+                                        </div>
+
+                                        {entry.verificationStatus === 'rejected' && entry.rejectionReason && (
+                                          <p className="text-[11px] text-rose-300 italic">
+                                            Rejection reason: {entry.rejectionReason}
+                                          </p>
+                                        )}
+
+                                        {isRejectOpen && (
+                                          <div className="p-2.5 rounded-lg bg-slate-900 border border-rose-500/40 space-y-2">
+                                            <input
+                                              type="text"
+                                              value={entryRejectReason}
+                                              onChange={(e) => setEntryRejectReason(e.target.value)}
+                                              placeholder="Reason for rejecting this entry (e.g. scripted yes/no, duplicate student, missing demo)..."
+                                              className="w-full px-2.5 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs text-white outline-none focus:border-rose-500"
+                                            />
+                                            <div className="flex justify-end gap-2">
+                                              <button
+                                                type="button"
+                                                onClick={() => setEntryRejectTarget(null)}
+                                                className="px-2.5 py-1 rounded bg-slate-700 text-slate-200 text-[11px] font-semibold"
+                                              >
+                                                Cancel
+                                              </button>
+                                              <button
+                                                type="button"
+                                                disabled={isWorking}
+                                                onClick={() =>
+                                                  handleVerifyStudentEntry(
+                                                    sub._id,
+                                                    entry.entryId,
+                                                    'rejected',
+                                                    entryRejectReason || 'Evidence did not meet demonstration requirements.'
+                                                  )
+                                                }
+                                                className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold"
+                                              >
+                                                Confirm Reject
+                                              </button>
+                                            </div>
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </>
+                            );
+                          })()}
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs uppercase tracking-wider">
+                            <TrendingUp className="w-4 h-4" />
+                            <span>Campus Growth Challenge Metrics &amp; Videos</span>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="bg-slate-800/90 p-3.5 rounded-xl border border-slate-700 text-center">
+                              <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                                Students Reached
+                              </span>
+                              <span className="text-xl font-black text-indigo-400">
+                                {sData.studentsReached !== undefined ? sData.studentsReached : '0'}
+                              </span>
+                            </div>
+
+                            <div className="bg-slate-800/90 p-3.5 rounded-xl border border-slate-700 text-center">
+                              <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                                Registrations Generated
+                              </span>
+                              <span className="text-xl font-black text-emerald-400">
+                                {sData.registrationsGenerated !== undefined ? sData.registrationsGenerated : '0'}
+                              </span>
+                            </div>
+
+                            <div className="bg-slate-800/90 p-3.5 rounded-xl border border-slate-700 text-center">
+                              <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                                Started Learning
+                              </span>
+                              <span className="text-xl font-black text-amber-400">
+                                {sData.studentsLearningStarted !== undefined ? sData.studentsLearningStarted : '0'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {(sData.googleDriveVideoUrls || sData.driveVideoLinks) &&
+                            (sData.googleDriveVideoUrls || sData.driveVideoLinks).length > 0 && (
+                              <div className="bg-slate-800/60 p-3.5 rounded-xl border border-slate-700 space-y-2">
+                                <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+                                  <Video className="w-3.5 h-3.5 text-indigo-400" />
+                                  Submitted Video Links ({(sData.googleDriveVideoUrls || sData.driveVideoLinks).length}):
                                 </span>
-                                <a
-                                  href={vUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-indigo-400 hover:text-indigo-300 underline truncate max-w-md sm:max-w-xl"
-                                >
-                                  {vUrl}
-                                </a>
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <button
-                                    onClick={() =>
-                                      setVideoModalData({
-                                        isOpen: true,
-                                        title: `${amb?.name || 'Ambassador'} — Campus Video #${idx + 1}`,
-                                        url: vUrl,
-                                        srid: sub.srid || amb?.srid,
-                                        college: amb?.college,
-                                      })
-                                    }
-                                    className="px-2.5 py-1 rounded bg-indigo-600/30 text-indigo-300 hover:bg-indigo-600/50 flex items-center gap-1 text-[11px] font-semibold shrink-0"
-                                  >
-                                    <Video className="w-3 h-3" />
-                                    <span>Play Video</span>
-                                  </button>
-                                  <a
-                                    href={vUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="px-2.5 py-1 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 flex items-center gap-1 text-[11px] font-semibold shrink-0"
-                                  >
-                                    <span>Open Drive</span>
-                                    <ExternalLink className="w-3 h-3" />
-                                  </a>
+                                <div className="space-y-1.5">
+                                  {(sData.googleDriveVideoUrls || sData.driveVideoLinks).map((vUrl: string, idx: number) => (
+                                    <div
+                                      key={idx}
+                                      className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-900 border border-slate-700/80 text-xs"
+                                    >
+                                      <span className="font-mono text-slate-400 font-bold">Video #{idx + 1}:</span>
+                                      <a
+                                        href={vUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-indigo-400 hover:text-indigo-300 underline truncate max-w-md sm:max-w-xl"
+                                      >
+                                        {vUrl}
+                                      </a>
+                                      <div className="flex items-center gap-2 shrink-0">
+                                        <button
+                                          onClick={() =>
+                                            setVideoModalData({
+                                              isOpen: true,
+                                              title: `${amb?.name || 'Ambassador'} — Campus Video #${idx + 1}`,
+                                              url: vUrl,
+                                              srid: sub.srid || amb?.srid,
+                                              college: amb?.college,
+                                            })
+                                          }
+                                          className="px-2.5 py-1 rounded bg-indigo-600/30 text-indigo-300 hover:bg-indigo-600/50 flex items-center gap-1 text-[11px] font-semibold shrink-0"
+                                        >
+                                          <Video className="w-3 h-3" />
+                                          <span>Play Video</span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
                                 </div>
                               </div>
-                            ))}
-                          </div>
-                        </div>
+                            )}
+                        </>
                       )}
                     </div>
                   )}
 
-                  {/* TYPE 4: Affiliate & Sales */}
+                  {/* TYPE 4: Affiliate & Sales (Task 1 — Course Sales Challenge) */}
                   {sType === 'affiliate_sales' && (
                     <div className="space-y-4">
                       <div className="flex items-center gap-2 text-amber-400 font-bold text-xs uppercase tracking-wider">
                         <DollarSign className="w-4 h-4" />
-                        <span>Affiliate & Sales Challenge Verification</span>
+                        <span>Course Sales Challenge Verification</span>
                       </div>
 
                       {/* Live System Sales Data vs Ambassador Claim */}
@@ -630,41 +935,58 @@ export const SubmissionsReview: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Ambassador's Reported Details */}
+                      {/* Claimed Sales & Order Reference ID Verification */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                        <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                            Self-Reported Activity
+                        <div className="bg-slate-800/80 p-3.5 rounded-xl border border-slate-700 space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                            Claimed Sale Details
                           </span>
                           <p className="text-slate-200">
-                            <strong>{sData.coursesPromotedCount || 0}</strong> courses promoted •{' '}
-                            <strong>{sData.salesGeneratedCount || 0}</strong> sales claimed
+                            <strong>{sData.salesGeneratedCount ?? 0}</strong> successful sale(s) claimed
+                            {sData.coursesPromotedCount ? ` • ${sData.coursesPromotedCount} courses promoted` : ''}
                           </p>
+                          {sData.orderReferenceId && (
+                            <p className="text-amber-300 font-mono text-xs font-bold">
+                              Order / Ref ID: {sData.orderReferenceId}
+                            </p>
+                          )}
                           {sData.courseNames && (
-                            <p className="text-slate-400 text-[11px] mt-1">
+                            <p className="text-slate-400 text-[11px]">
                               Promoted Courses: <span className="text-slate-200">{sData.courseNames}</span>
                             </p>
                           )}
                         </div>
 
-                        {sData.promotionalUrls && sData.promotionalUrls.length > 0 && (
-                          <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-                            <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                              Promotion Channels / URLs
+                        {sData.orderReferenceId && (
+                          <div
+                            className={`p-3.5 rounded-xl border text-xs space-y-1 ${
+                              sub.matchedOrderSale
+                                ? sub.matchedOrderSale.paymentStatus === 'paid' &&
+                                  sub.matchedOrderSale.srid?.toUpperCase() === sub.srid?.toUpperCase()
+                                  ? 'bg-emerald-500/10 border-emerald-500/30'
+                                  : 'bg-rose-500/10 border-rose-500/30'
+                                : 'bg-amber-500/10 border-amber-500/30'
+                            }`}
+                          >
+                            <span className="text-[10px] uppercase font-bold text-slate-300 block">
+                              Order / Reference Verification
                             </span>
-                            <div className="space-y-1">
-                              {sData.promotionalUrls.map((pUrl: string, idx: number) => (
-                                <a
-                                  key={idx}
-                                  href={pUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-indigo-400 hover:text-indigo-300 underline block truncate text-[11px]"
-                                >
-                                  {pUrl}
-                                </a>
-                              ))}
-                            </div>
+                            {sub.matchedOrderSale ? (
+                              <div className="space-y-0.5 text-[11px]">
+                                <p className="font-bold text-white">
+                                  {sub.matchedOrderSale.courseName} (₹{sub.matchedOrderSale.coursePrice})
+                                </p>
+                                <p className="text-slate-300">
+                                  Order: <span className="font-mono">{sub.matchedOrderSale.orderId}</span> • Status:{' '}
+                                  <span className="uppercase font-bold">{sub.matchedOrderSale.paymentStatus}</span> • SRID:{' '}
+                                  <span className="font-mono font-bold">{sub.matchedOrderSale.srid}</span>
+                                </p>
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-amber-200">
+                                Order ID &ldquo;{sData.orderReferenceId}&rdquo; not yet matched in CourseSale records — check Sales &amp; Referrals before approving.
+                              </p>
+                            )}
                           </div>
                         )}
                       </div>
@@ -771,7 +1093,18 @@ export const SubmissionsReview: React.FC = () => {
                     className="px-5 py-2 rounded-2xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5"
                   >
                     <CheckCircle className="w-3.5 h-3.5" />
-                    <span>{sub.status === 'approved' ? 'Re-Approve' : `Approve (+${task?.points || 150} pts)`}</span>
+                    <span>
+                      {sub.status === 'approved'
+                        ? 'Re-Approve'
+                        : Array.isArray(sData.studentEntries)
+                        ? `Approve (+${
+                            Math.min(
+                              sData.studentEntries.filter((e: any) => e?.verificationStatus === 'approved').length,
+                              20
+                            ) * 20
+                          } pts)`
+                        : `Approve (+${task?.points || 150} pts)`}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -841,6 +1174,18 @@ export const SubmissionsReview: React.FC = () => {
                         Prior task points (+{selectedSub.priorTaskPointsAwarded} pts) were already awarded for this task. Defaulted to 0 pts to prevent duplicate awards (you may override if intentional).
                       </span>
                     </p>
+                  ) : Array.isArray(selectedSub.submissionData?.studentEntries) ? (
+                    (() => {
+                      const entries = selectedSub.submissionData.studentEntries;
+                      const approvedCnt = entries.filter((e: any) => e?.verificationStatus === 'approved').length;
+                      return (
+                        <p className="text-[11px] text-emerald-300 mt-1.5">
+                          Task 4 verified students: <strong>{approvedCnt}</strong> / {entries.length} approved × 20 pts ={' '}
+                          <strong>{Math.min(approvedCnt, 20) * 20} pts</strong> (max 400 pts).
+                          {approvedCnt === 0 && ' Approve individual student entries first before awarding points.'}
+                        </p>
+                      );
+                    })()
                   ) : (
                     <p className="text-[11px] text-slate-500 mt-1">
                       Default task reward is {selectedSub.taskId?.points || 150} points.

@@ -2,24 +2,40 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 export type SubmissionStatus = 'submitted' | 'under_review' | 'approved' | 'rejected';
 
+export interface IStudentDemoEntry {
+  entryId: string;
+  studentName: string;
+  studentIdentifier: string;
+  youtubeUrl: string;
+  verificationStatus: 'pending' | 'approved' | 'rejected';
+  rejectionReason?: string;
+}
+
 export interface ITaskSubmissionData {
   submissionType?: 'reel_challenge' | 'monthly_highlight' | 'campus_growth' | 'affiliate_sales' | 'custom';
-  // Reel Challenge
+  // Task 1: Course Sales Challenge
+  salesGeneratedCount?: number;
+  orderReferenceId?: string;
+  orderReferenceIdNormalized?: string;
+  coursesPromotedCount?: number;
+  courseNames?: string;
+  promotionalUrls?: string[];
+  // Task 2: Awareness Reel
   instagramReelUrl?: string;
   linkedinPostUrl?: string;
+  reelDescription?: string;
   driveVideoUrl?: string;
-  // Monthly Highlight
+  // Task 3: LinkedIn Personal Branding
+  linkedinPost1Url?: string;
+  linkedinPost2Url?: string;
   driveCarouselUrl?: string;
-  // Campus Growth
+  // Task 4: Student Interview & Product Demonstration
+  linkedinInterviewPostUrl?: string;
+  studentEntries?: IStudentDemoEntry[];
   studentsReached?: number;
   registrationsGenerated?: number;
   studentsLearningStarted?: number;
   driveVideoLinks?: string[];
-  // Affiliate & Sales
-  coursesPromotedCount?: number;
-  salesGeneratedCount?: number;
-  courseNames?: string;
-  promotionalUrls?: string[];
   // Common / Legacy
   textResponse?: string;
   additionalComments?: string;

@@ -549,9 +549,26 @@ export const getAllSubmissionsAdmin = async (req: Request, res: Response) => {
         const tId = sub.taskId?._id?.toString() || sub.taskId?.toString();
         const priorTaskPointsAwarded = aId && tId ? priorTxMap.get(`${aId}:${tId}`) || 0 : 0;
 
+        let matchedOrderSale: any = null;
+        const orderRef = typeof sub.submissionData?.orderReferenceId === 'string'
+          ? sub.submissionData.orderReferenceId.trim()
+          : '';
+        if (orderRef) {
+          const escapedRef = orderRef.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          matchedOrderSale = await CourseSale.findOne({
+            $or: [
+              { orderId: { $regex: `^${escapedRef}$`, $options: 'i' } },
+              { paymentId: { $regex: `^${escapedRef}$`, $options: 'i' } },
+            ],
+          })
+            .select('orderId paymentId courseName coursePrice srid paymentStatus commissionAmount buyerName saleTimestamp')
+            .lean();
+        }
+
         return {
           ...sub,
           priorTaskPointsAwarded,
+          matchedOrderSale,
           verifiedSalesSummary: {
             totalPaidOrders: sales.length,
             totalRevenue: totalSalesRevenue,
@@ -608,13 +625,23 @@ export const reviewSubmissionAdmin = async (req: Request, res: Response) => {
           })
         : null;
 
+      const studentEntries = Array.isArray(submission.submissionData?.studentEntries)
+        ? submission.submissionData.studentEntries
+        : null;
+      const approvedStudentCount = studentEntries
+        ? studentEntries.filter((entry: any) => entry?.verificationStatus === 'approved').length
+        : 0;
+      const defaultTaskPoints = studentEntries
+        ? Math.min(approvedStudentCount, 20) * 20
+        : task
+        ? task.points
+        : 500;
+
       const pointsToAward = hasCustomPoints
         ? Number(customPoints)
         : priorTaskTx
         ? 0
-        : task
-        ? task.points
-        : 500;
+        : defaultTaskPoints;
 
       if (!Number.isFinite(pointsToAward) || pointsToAward < 0) {
         return res.status(400).json({ success: false, message: 'Points to award must be a valid non-negative number.' });
@@ -666,6 +693,62 @@ export const reviewSubmissionAdmin = async (req: Request, res: Response) => {
     }
   } catch (error: any) {
     console.error('Review submission error:', error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const verifyStudentEntryAdmin = async (req: Request, res: Response) => {
+  try {
+    const { submissionId, entryId } = req.params;
+    const { status, reason } = req.body;
+
+    if (!submissionId || !mongoose.Types.ObjectId.isValid(submissionId)) {
+      return res.status(400).json({ success: false, message: 'Invalid submission ID.' });
+    }
+    if (!entryId || !entryId.trim()) {
+      return res.status(400).json({ success: false, message: 'Student entry ID is required.' });
+    }
+    if (!status || !['approved', 'rejected', 'pending'].includes(status)) {
+      return res.status(400).json({ success: false, message: "Status must be 'approved', 'rejected', or 'pending'." });
+    }
+
+    const submission = await TaskSubmission.findById(submissionId);
+    if (!submission) {
+      return res.status(404).json({ success: false, message: 'Submission not found.' });
+    }
+
+    const entries = Array.isArray(submission.submissionData?.studentEntries)
+      ? submission.submissionData.studentEntries
+      : [];
+    const targetEntry = entries.find((e: any) => e && e.entryId === entryId);
+    if (!targetEntry) {
+      return res.status(404).json({ success: false, message: 'Student entry not found in submission.' });
+    }
+
+    targetEntry.verificationStatus = status;
+    targetEntry.rejectionReason = status === 'rejected' && typeof reason === 'string' ? reason.trim() : '';
+
+    submission.markModified('submissionData');
+    await submission.save();
+
+    const approvedCount = entries.filter((e: any) => e?.verificationStatus === 'approved').length;
+    const rejectedCount = entries.filter((e: any) => e?.verificationStatus === 'rejected').length;
+    const pendingCount = entries.filter((e: any) => !e?.verificationStatus || e.verificationStatus === 'pending').length;
+    const suggestedPoints = Math.min(approvedCount, 20) * 20;
+
+    return res.json({
+      success: true,
+      message: `Student entry marked as ${status}.`,
+      submission,
+      studentSummary: {
+        approvedCount,
+        rejectedCount,
+        pendingCount,
+        suggestedPoints,
+      },
+    });
+  } catch (error: any) {
+    console.error('Verify student entry error:', error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };

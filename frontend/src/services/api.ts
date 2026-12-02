@@ -103,6 +103,8 @@ export const adminAPI = {
   deleteTask: (id: string) => api.delete(`/admin/tasks/${id}`),
   getSubmissions: (params?: any) => api.get('/admin/submissions', { params }),
   reviewSubmission: (id: string, data: any) => api.post(`/admin/submissions/${id}/review`, data),
+  verifyStudentEntry: (submissionId: string, entryId: string, data: { status: 'approved' | 'rejected' | 'pending'; reason?: string }) =>
+    api.patch(`/admin/submissions/${submissionId}/student-entries/${entryId}`, data),
   deleteSubmission: (id: string) => api.delete(`/admin/submissions/${id}`),
   getSales: (params?: any) => api.get('/admin/sales', { params }),
   updateSaleCommission: (id: string, data: any) => api.put(`/admin/sales/${id}/commission`, data),
