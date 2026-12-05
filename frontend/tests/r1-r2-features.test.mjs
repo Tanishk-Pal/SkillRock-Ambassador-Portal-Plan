@@ -530,6 +530,22 @@ export async function runR1R2FeatureTests(options = {}) {
       await page.click('button[title="Close modal"]');
       await sleep(150);
 
+      // Task 2: reel_challenge shows separate Reel 1 and Reel 2 (Self-Intro) URL fields
+      await page.evaluate(`
+        (() => {
+          const cards = Array.from(document.querySelectorAll('div.rounded-3xl'));
+          const c = cards.find(el => el.textContent.includes('Instagram Campus Reel Challenge'));
+          c.querySelector('button').click();
+        })()
+      `);
+      await page.waitForSelector('input[placeholder*="Cyyyyyy"]', { timeout: 3000 });
+      const hasReel2Li = await page.evaluate(`Boolean(document.querySelector('input[placeholder*="self-intro-reel"]'))`);
+      if (!hasReel2Li) {
+        throw new Error('Reel 2 Self-Introduction LinkedIn URL input missing on reel_challenge form');
+      }
+      await page.click('button[title="Close modal"]');
+      await sleep(150);
+
       // Task 3: monthly_highlight shows two distinct LinkedIn inputs
       await page.evaluate(`
         (() => {

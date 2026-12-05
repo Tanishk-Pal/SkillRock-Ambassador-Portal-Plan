@@ -218,19 +218,26 @@ export const submitTask = async (req: Request, res: Response) => {
 
     // Task-Specific Backend Validations (December 2026 Structure)
     if (taskType === 'reel_challenge') {
-      const { instagramReelUrl, linkedinPostUrl, reelDescription, driveVideoUrl } = body;
+      const {
+        instagramReelUrl,
+        linkedinPostUrl,
+        reelDescription,
+        introInstagramReelUrl,
+        introLinkedinPostUrl,
+        driveVideoUrl,
+      } = body;
 
       if (!instagramReelUrl || !isValidPlatformUrl(instagramReelUrl, ['instagram.com'])) {
         return res.status(400).json({
           success: false,
-          message: 'Instagram Reel URL is required and must be a valid Instagram URL (e.g. https://www.instagram.com/reel/...).',
+          message: 'Reel 1: Instagram Reel URL is required and must be a valid Instagram URL (e.g. https://www.instagram.com/reel/...).',
         });
       }
 
       if (!linkedinPostUrl || !isValidPlatformUrl(linkedinPostUrl, ['linkedin.com', 'lnkd.in'])) {
         return res.status(400).json({
           success: false,
-          message: 'LinkedIn Reel/Post URL is required and must be a valid LinkedIn URL (e.g. https://www.linkedin.com/posts/...).',
+          message: 'Reel 1: LinkedIn Reel/Post URL is required and must be a valid LinkedIn URL (e.g. https://www.linkedin.com/posts/...).',
         });
       }
 
@@ -238,7 +245,35 @@ export const submitTask = async (req: Request, res: Response) => {
       if (!cleanReelDesc || cleanReelDesc.length < 10) {
         return res.status(400).json({
           success: false,
-          message: 'A short description of the reel (at least 10 characters) is required.',
+          message: 'Reel 1: A short description of the reel (at least 10 characters) is required.',
+        });
+      }
+
+      if (!introInstagramReelUrl || !isValidPlatformUrl(introInstagramReelUrl, ['instagram.com'])) {
+        return res.status(400).json({
+          success: false,
+          message: 'Reel 2 (Self-Introduction): Instagram Reel URL is required and must be a valid Instagram URL.',
+        });
+      }
+
+      if (!introLinkedinPostUrl || !isValidPlatformUrl(introLinkedinPostUrl, ['linkedin.com', 'lnkd.in'])) {
+        return res.status(400).json({
+          success: false,
+          message: 'Reel 2 (Self-Introduction): LinkedIn Reel/Post URL is required and must be a valid LinkedIn URL.',
+        });
+      }
+
+      if (normalizeUrlKey(instagramReelUrl) === normalizeUrlKey(introInstagramReelUrl)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Reel 1 and Reel 2 must have different Instagram Reel URLs.',
+        });
+      }
+
+      if (normalizeUrlKey(linkedinPostUrl) === normalizeUrlKey(introLinkedinPostUrl)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Reel 1 and Reel 2 must have different LinkedIn Post URLs.',
         });
       }
 
@@ -252,10 +287,14 @@ export const submitTask = async (req: Request, res: Response) => {
       submissionData.instagramReelUrl = instagramReelUrl.trim();
       submissionData.linkedinPostUrl = linkedinPostUrl.trim();
       submissionData.reelDescription = cleanReelDesc;
+      submissionData.introInstagramReelUrl = introInstagramReelUrl.trim();
+      submissionData.introLinkedinPostUrl = introLinkedinPostUrl.trim();
       if (driveVideoUrl) submissionData.driveVideoUrl = driveVideoUrl.trim();
       submissionData.links = [
         instagramReelUrl.trim(),
         linkedinPostUrl.trim(),
+        introInstagramReelUrl.trim(),
+        introLinkedinPostUrl.trim(),
         ...(driveVideoUrl ? [driveVideoUrl.trim()] : []),
       ];
     } else if (taskType === 'monthly_highlight') {

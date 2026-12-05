@@ -59,10 +59,12 @@ export interface TaskSubmissionData {
   coursesPromotedCount?: number;
   courseNames?: string;
   promotionalUrls?: string[];
-  // Task 2: Awareness Reel
+  // Task 2: Awareness & Self-Introduction Reels
   instagramReelUrl?: string;
   linkedinPostUrl?: string;
   reelDescription?: string;
+  introInstagramReelUrl?: string;
+  introLinkedinPostUrl?: string;
   driveVideoUrl?: string;
   // Task 3: LinkedIn Personal Branding
   linkedinPost1Url?: string;

@@ -409,74 +409,125 @@ export const SubmissionsReview: React.FC = () => {
 
                 {/* TASK-SPECIFIC SUBMISSION DETAILS */}
                 <div className="bg-slate-900/90 p-5 rounded-2xl border border-slate-700/80 space-y-4">
-                  {/* TYPE 1: Reel Challenge (Task 2 — Awareness Reel) */}
+                  {/* TYPE 1: Reel Challenge (Task 2 — Awareness & Self-Introduction Reels) */}
                   {sType === 'reel_challenge' && (
                     <div className="space-y-4">
                       <div className="flex items-center justify-between flex-wrap gap-2">
                         <div className="flex items-center gap-2 text-pink-400 font-bold text-xs uppercase tracking-wider">
                           <Instagram className="w-4 h-4" />
-                          <span>SkillRock Awareness Reel Submission Details</span>
+                          <span>Task 2 — Awareness &amp; Self-Introduction Reels</span>
                         </div>
-                        <span className="text-[10px] font-semibold text-slate-400 bg-slate-800 px-2.5 py-0.5 rounded-full border border-slate-700">
-                          Rubric: 100 demo + 30 features + 20 IG &amp; LinkedIn = 150 pts
+                        <span className="text-[10px] font-semibold text-slate-300 bg-slate-800 px-2.5 py-0.5 rounded-full border border-slate-700">
+                          Complete both reels = 150 pts
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {/* Instagram Reel Link */}
-                        <div className="bg-slate-800/80 p-3.5 rounded-xl border border-pink-500/30 space-y-1">
-                          <span className="text-[11px] font-bold text-pink-300 flex items-center gap-1.5">
-                            <Instagram className="w-3.5 h-3.5" />
-                            Instagram Reel URL (Required):
-                          </span>
-                          {sData.instagramReelUrl ? (
-                            <a
-                              href={sData.instagramReelUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs text-pink-400 hover:text-pink-300 flex items-center gap-1.5 font-medium break-all underline"
-                            >
-                              <span>{sData.instagramReelUrl}</span>
-                              <ExternalLink className="w-3 h-3 shrink-0" />
-                            </a>
-                          ) : (
-                            <span className="text-xs text-red-400">Not provided</span>
-                          )}
+                      {/* Reel 1 — Awareness Reel */}
+                      <div className="space-y-2.5 bg-slate-800/40 p-3.5 rounded-xl border border-pink-500/20">
+                        <span className="text-[11px] font-extrabold text-pink-300 uppercase tracking-wider block">
+                          Reel 1 — SkillRock Awareness Reel
+                        </span>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div className="bg-slate-800/80 p-3 rounded-xl border border-pink-500/30 space-y-1">
+                            <span className="text-[11px] font-bold text-pink-300 flex items-center gap-1.5">
+                              <Instagram className="w-3.5 h-3.5" />
+                              Reel 1 Instagram URL:
+                            </span>
+                            {sData.instagramReelUrl ? (
+                              <a
+                                href={sData.instagramReelUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs text-pink-400 hover:text-pink-300 flex items-center gap-1.5 font-medium break-all underline"
+                              >
+                                <span>{sData.instagramReelUrl}</span>
+                                <ExternalLink className="w-3 h-3 shrink-0" />
+                              </a>
+                            ) : (
+                              <span className="text-xs text-red-400">Not provided</span>
+                            )}
+                          </div>
+
+                          <div className="bg-slate-800/80 p-3 rounded-xl border border-blue-500/30 space-y-1">
+                            <span className="text-[11px] font-bold text-blue-300 flex items-center gap-1.5">
+                              <Linkedin className="w-3.5 h-3.5" />
+                              Reel 1 LinkedIn URL:
+                            </span>
+                            {sData.linkedinPostUrl ? (
+                              <a
+                                href={sData.linkedinPostUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1.5 font-medium break-all underline"
+                              >
+                                <span>{sData.linkedinPostUrl}</span>
+                                <ExternalLink className="w-3 h-3 shrink-0" />
+                              </a>
+                            ) : (
+                              <span className="text-xs text-red-400">Not provided</span>
+                            )}
+                          </div>
                         </div>
 
-                        {/* LinkedIn Post Link */}
-                        <div className="bg-slate-800/80 p-3.5 rounded-xl border border-blue-500/30 space-y-1">
-                          <span className="text-[11px] font-bold text-blue-300 flex items-center gap-1.5">
-                            <Linkedin className="w-3.5 h-3.5" />
-                            LinkedIn Reel / Post URL (Required):
-                          </span>
-                          {sData.linkedinPostUrl ? (
-                            <a
-                              href={sData.linkedinPostUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1.5 font-medium break-all underline"
-                            >
-                              <span>{sData.linkedinPostUrl}</span>
-                              <ExternalLink className="w-3 h-3 shrink-0" />
-                            </a>
-                          ) : (
-                            <span className="text-xs text-red-400">Not provided</span>
-                          )}
-                        </div>
+                        {sData.reelDescription && (
+                          <div className="bg-slate-800/70 p-3 rounded-xl border border-slate-700 text-xs space-y-1">
+                            <span className="text-[11px] font-bold text-indigo-300 block">
+                              Short Description of Reel 1:
+                            </span>
+                            <p className="text-slate-200 whitespace-pre-wrap leading-relaxed">
+                              {sData.reelDescription}
+                            </p>
+                          </div>
+                        )}
                       </div>
 
-                      {/* Short Description of the Reel */}
-                      {sData.reelDescription && (
-                        <div className="bg-slate-800/70 p-3.5 rounded-xl border border-slate-700 text-xs space-y-1">
-                          <span className="text-[11px] font-bold text-indigo-300 block">
-                            Short Description of the Reel:
-                          </span>
-                          <p className="text-slate-200 whitespace-pre-wrap leading-relaxed">
-                            {sData.reelDescription}
-                          </p>
+                      {/* Reel 2 — Self-Introduction Reel */}
+                      <div className="space-y-2.5 bg-slate-800/40 p-3.5 rounded-xl border border-indigo-500/20">
+                        <span className="text-[11px] font-extrabold text-indigo-300 uppercase tracking-wider block">
+                          Reel 2 — Self-Introduction &amp; Journey Reel (30–60s, Face Visible)
+                        </span>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div className="bg-slate-800/80 p-3 rounded-xl border border-pink-500/30 space-y-1">
+                            <span className="text-[11px] font-bold text-pink-300 flex items-center gap-1.5">
+                              <Instagram className="w-3.5 h-3.5" />
+                              Reel 2 Instagram URL:
+                            </span>
+                            {sData.introInstagramReelUrl ? (
+                              <a
+                                href={sData.introInstagramReelUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs text-pink-400 hover:text-pink-300 flex items-center gap-1.5 font-medium break-all underline"
+                              >
+                                <span>{sData.introInstagramReelUrl}</span>
+                                <ExternalLink className="w-3 h-3 shrink-0" />
+                              </a>
+                            ) : (
+                              <span className="text-xs text-amber-400">Not provided</span>
+                            )}
+                          </div>
+
+                          <div className="bg-slate-800/80 p-3 rounded-xl border border-blue-500/30 space-y-1">
+                            <span className="text-[11px] font-bold text-blue-300 flex items-center gap-1.5">
+                              <Linkedin className="w-3.5 h-3.5" />
+                              Reel 2 LinkedIn URL:
+                            </span>
+                            {sData.introLinkedinPostUrl ? (
+                              <a
+                                href={sData.introLinkedinPostUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1.5 font-medium break-all underline"
+                              >
+                                <span>{sData.introLinkedinPostUrl}</span>
+                                <ExternalLink className="w-3 h-3 shrink-0" />
+                              </a>
+                            ) : (
+                              <span className="text-xs text-amber-400">Not provided</span>
+                            )}
+                          </div>
                         </div>
-                      )}
+                      </div>
 
                       {/* Google Drive Video URL (Legacy Optional) */}
                       {(sData.googleDriveVideoUrl || sData.driveVideoUrl) && (

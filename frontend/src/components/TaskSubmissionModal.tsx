@@ -77,10 +77,12 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
     submission?.status === 'under_review';
   const isLocked = isApproved || isPending;
 
-  // --- Task 2: Awareness Reel Form State ---
+  // --- Task 2: Awareness & Self-Introduction Reels Form State ---
   const [instagramReelUrl, setInstagramReelUrl] = useState(prevData.instagramReelUrl || '');
   const [linkedinPostUrl, setLinkedinPostUrl] = useState(prevData.linkedinPostUrl || '');
   const [reelDescription, setReelDescription] = useState(prevData.reelDescription || '');
+  const [introInstagramReelUrl, setIntroInstagramReelUrl] = useState(prevData.introInstagramReelUrl || '');
+  const [introLinkedinPostUrl, setIntroLinkedinPostUrl] = useState(prevData.introLinkedinPostUrl || '');
 
   // --- Task 3: LinkedIn Personal Branding Form State ---
   const [linkedinPost1Url, setLinkedinPost1Url] = useState(
@@ -266,18 +268,32 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
       // Task-Specific Validation (December 2026 Structure)
       if (taskType === 'reel_challenge') {
         if (!instagramReelUrl.trim() || !isValidPlatformUrl(instagramReelUrl, ['instagram.com'])) {
-          throw new Error('Instagram Reel URL is required and must be a valid Instagram URL (e.g. https://www.instagram.com/reel/...).');
+          throw new Error('Reel 1: Instagram Reel URL is required and must be a valid Instagram URL (e.g. https://www.instagram.com/reel/...).');
         }
         if (!linkedinPostUrl.trim() || !isValidPlatformUrl(linkedinPostUrl, ['linkedin.com', 'lnkd.in'])) {
-          throw new Error('LinkedIn Reel/Post URL is required and must be a valid LinkedIn URL (e.g. https://www.linkedin.com/posts/...).');
+          throw new Error('Reel 1: LinkedIn Reel/Post URL is required and must be a valid LinkedIn URL (e.g. https://www.linkedin.com/posts/...).');
         }
         if (!reelDescription.trim() || reelDescription.trim().length < 10) {
-          throw new Error('Please enter a short description of your reel (minimum 10 characters).');
+          throw new Error('Reel 1: Please enter a short description of your Awareness Reel (minimum 10 characters).');
+        }
+        if (!introInstagramReelUrl.trim() || !isValidPlatformUrl(introInstagramReelUrl, ['instagram.com'])) {
+          throw new Error('Reel 2 (Self-Introduction): Instagram Reel URL is required and must be a valid Instagram URL.');
+        }
+        if (!introLinkedinPostUrl.trim() || !isValidPlatformUrl(introLinkedinPostUrl, ['linkedin.com', 'lnkd.in'])) {
+          throw new Error('Reel 2 (Self-Introduction): LinkedIn Reel/Post URL is required and must be a valid LinkedIn URL.');
+        }
+        if (normalizeUrlKey(instagramReelUrl) === normalizeUrlKey(introInstagramReelUrl)) {
+          throw new Error('Reel 1 and Reel 2 must have different Instagram Reel URLs.');
+        }
+        if (normalizeUrlKey(linkedinPostUrl) === normalizeUrlKey(introLinkedinPostUrl)) {
+          throw new Error('Reel 1 and Reel 2 must have different LinkedIn Post URLs.');
         }
 
         formData.append('instagramReelUrl', instagramReelUrl.trim());
         formData.append('linkedinPostUrl', linkedinPostUrl.trim());
         formData.append('reelDescription', reelDescription.trim());
+        formData.append('introInstagramReelUrl', introInstagramReelUrl.trim());
+        formData.append('introLinkedinPostUrl', introLinkedinPostUrl.trim());
       } else if (taskType === 'monthly_highlight') {
         if (!linkedinPost1Url.trim() || !isValidPlatformUrl(linkedinPost1Url, ['linkedin.com', 'lnkd.in'])) {
           throw new Error('LinkedIn Post 1 URL (Welcome Kit Unboxing) is required and must be a valid LinkedIn URL.');
@@ -514,81 +530,151 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
             )}
 
             {/* ============================================================== */}
-            {/* TASK 2 / FORM: SKILLROCK AWARENESS REEL */}
+            {/* TASK 2 / FORM: SKILLROCK AWARENESS & SELF-INTRODUCTION REELS */}
             {/* ============================================================== */}
             {taskType === 'reel_challenge' && (
               <div className="space-y-4">
                 <div className="p-3 bg-blue-50/70 rounded-2xl border border-blue-200/70 text-xs text-blue-900 flex items-start gap-2">
                   <Sparkles className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
                   <span>
-                    Publish your reel on <strong>both Instagram and LinkedIn</strong> demonstrating <strong>Learn &amp; Build</strong> and{' '}
-                    <strong>Free Test Series</strong> only (do not include Skill Exchange).
+                    Complete and publish <strong>both Reel 1 (Awareness Reel) and Reel 2 (Self-Introduction Reel)</strong> on{' '}
+                    <strong>Instagram and LinkedIn</strong> to earn <strong>150 points</strong>.
                   </span>
                 </div>
 
-                {/* Instagram Reel URL - REQUIRED */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                    <span className="flex items-center gap-1.5">
-                      <Instagram className="w-4 h-4 text-pink-600" />
-                      Instagram Reel URL <span className="text-red-500">*</span>
+                {/* REEL 1 — AWARENESS REEL */}
+                <div className="p-4 rounded-2xl border border-pink-200/80 bg-pink-50/30 space-y-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h5 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                      <Video className="w-4 h-4 text-pink-600" />
+                      <span>Reel 1 — SkillRock Awareness Reel</span>
+                    </h5>
+                    <span className="text-[10px] font-bold text-pink-700 bg-pink-100 px-2 py-0.5 rounded-full border border-pink-200">
+                      Learn &amp; Build + Free Test Series Only
                     </span>
-                    <span className="text-[10px] text-pink-600 font-bold bg-pink-50 px-2 py-0.5 rounded-full border border-pink-200">
-                      Required
-                    </span>
-                  </label>
-                  <input
-                    type="url"
-                    value={instagramReelUrl}
-                    onChange={(e) => setInstagramReelUrl(e.target.value)}
-                    required
-                    placeholder="https://www.instagram.com/reel/Cxxxxxx/"
-                    className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-sm focus:ring-2 focus:ring-pink-500 outline-none font-mono text-xs"
-                  />
-                  <p className="text-[11px] text-slate-400 mt-1">Direct public URL to your Instagram reel.</p>
+                  </div>
+
+                  {/* Reel 1 Instagram Reel URL - REQUIRED */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <Instagram className="w-4 h-4 text-pink-600" />
+                        Reel 1 Instagram URL <span className="text-red-500">*</span>
+                      </span>
+                      <span className="text-[10px] text-pink-600 font-bold bg-pink-50 px-2 py-0.5 rounded-full border border-pink-200">
+                        Required
+                      </span>
+                    </label>
+                    <input
+                      type="url"
+                      value={instagramReelUrl}
+                      onChange={(e) => setInstagramReelUrl(e.target.value)}
+                      required
+                      placeholder="https://www.instagram.com/reel/Cxxxxxx/"
+                      className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 bg-white text-sm focus:ring-2 focus:ring-pink-500 outline-none font-mono text-xs"
+                    />
+                  </div>
+
+                  {/* Reel 1 LinkedIn Reel/Post URL - REQUIRED */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <Linkedin className="w-4 h-4 text-blue-600" />
+                        Reel 1 LinkedIn URL <span className="text-red-500">*</span>
+                      </span>
+                      <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
+                        Required
+                      </span>
+                    </label>
+                    <input
+                      type="url"
+                      value={linkedinPostUrl}
+                      onChange={(e) => setLinkedinPostUrl(e.target.value)}
+                      required
+                      placeholder="https://www.linkedin.com/posts/username_awareness-reel-xxxxxx"
+                      className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 bg-white text-sm focus:ring-2 focus:ring-blue-500 outline-none font-mono text-xs"
+                    />
+                  </div>
+
+                  {/* Short Description of Reel 1 - REQUIRED */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                      <span>
+                        Short Description of Reel 1 <span className="text-red-500">*</span>
+                      </span>
+                      <span className="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
+                        Required
+                      </span>
+                    </label>
+                    <textarea
+                      value={reelDescription}
+                      onChange={(e) => setReelDescription(e.target.value)}
+                      required
+                      minLength={10}
+                      rows={2}
+                      placeholder="Briefly describe how Reel 1 demonstrates Learn & Build (80% marks, certificate, 100% refund conditions) and Free Test Series..."
+                      className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 bg-white text-xs sm:text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                    />
+                  </div>
                 </div>
 
-                {/* LinkedIn Reel/Post URL - REQUIRED */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                    <span className="flex items-center gap-1.5">
-                      <Linkedin className="w-4 h-4 text-blue-600" />
-                      LinkedIn Reel / Post URL <span className="text-red-500">*</span>
+                {/* REEL 2 — SELF-INTRODUCTION & SKILLROCK JOURNEY REEL */}
+                <div className="p-4 rounded-2xl border border-indigo-200/80 bg-indigo-50/30 space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h5 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                      <Users className="w-4 h-4 text-indigo-600" />
+                      <span>Reel 2 — Self-Introduction Reel (30–60 sec)</span>
+                    </h5>
+                    <span className="text-[10px] font-bold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded-full border border-indigo-200">
+                      Face Visible • T-Shirt Optional
                     </span>
-                    <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
-                      Required
-                    </span>
-                  </label>
-                  <input
-                    type="url"
-                    value={linkedinPostUrl}
-                    onChange={(e) => setLinkedinPostUrl(e.target.value)}
-                    required
-                    placeholder="https://www.linkedin.com/posts/username_activity-xxxxxx"
-                    className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-sm focus:ring-2 focus:ring-blue-500 outline-none font-mono text-xs"
-                  />
-                  <p className="text-[11px] text-slate-400 mt-1">Direct public URL to your LinkedIn reel/video post.</p>
-                </div>
+                  </div>
 
-                {/* Short Description of the Reel - REQUIRED */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                    <span>
-                      Short Description of the Reel <span className="text-red-500">*</span>
-                    </span>
-                    <span className="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
-                      Required
-                    </span>
-                  </label>
-                  <textarea
-                    value={reelDescription}
-                    onChange={(e) => setReelDescription(e.target.value)}
-                    required
-                    minLength={10}
-                    rows={3}
-                    placeholder="Briefly describe how your reel demonstrates Learn & Build (80% marks, certificate, 100% refund conditions) and Free Test Series..."
-                    className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 text-xs sm:text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                  />
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    Original self-created 30–60s reel with your face visible (if wearing the SkillRock T-shirt, logo must be visible) sharing why you joined SkillRock, your ambassador experience, what SkillRock does for students, and why they should join.
+                  </p>
+
+                  {/* Reel 2 Instagram Reel URL - REQUIRED */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <Instagram className="w-4 h-4 text-pink-600" />
+                        Reel 2 Instagram URL (Self-Intro) <span className="text-red-500">*</span>
+                      </span>
+                      <span className="text-[10px] text-pink-600 font-bold bg-pink-50 px-2 py-0.5 rounded-full border border-pink-200">
+                        Required
+                      </span>
+                    </label>
+                    <input
+                      type="url"
+                      value={introInstagramReelUrl}
+                      onChange={(e) => setIntroInstagramReelUrl(e.target.value)}
+                      required
+                      placeholder="https://www.instagram.com/reel/Cyyyyyy/"
+                      className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 bg-white text-sm focus:ring-2 focus:ring-pink-500 outline-none font-mono text-xs"
+                    />
+                  </div>
+
+                  {/* Reel 2 LinkedIn Reel/Post URL - REQUIRED */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <Linkedin className="w-4 h-4 text-blue-600" />
+                        Reel 2 LinkedIn URL (Self-Intro) <span className="text-red-500">*</span>
+                      </span>
+                      <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
+                        Required
+                      </span>
+                    </label>
+                    <input
+                      type="url"
+                      value={introLinkedinPostUrl}
+                      onChange={(e) => setIntroLinkedinPostUrl(e.target.value)}
+                      required
+                      placeholder="https://www.linkedin.com/posts/username_self-intro-reel-xxxxxx"
+                      className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 bg-white text-sm focus:ring-2 focus:ring-blue-500 outline-none font-mono text-xs"
+                    />
+                  </div>
                 </div>
 
                 {/* Supporting Screenshot - OPTIONAL */}
@@ -607,7 +693,7 @@ export const TaskSubmissionModal: React.FC<TaskSubmissionModalProps> = ({
                     onChange={handleFileChange}
                     className="block w-full text-xs text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 transition-all border border-dashed border-slate-300 rounded-2xl p-2 cursor-pointer"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">Optional screenshot showing your published reel or metrics.</p>
+                  <p className="text-[11px] text-slate-400 mt-1">Optional screenshot showing your published reels or metrics.</p>
                 </div>
               </div>
             )}

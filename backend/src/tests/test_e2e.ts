@@ -269,6 +269,8 @@ async function runTests() {
           instagramReelUrl: 'https://www.instagram.com/reel/test_reel_123/',
           linkedinPostUrl: 'https://www.linkedin.com/posts/test_reel_123',
           reelDescription: 'Demonstrates Learn & Build 80% marks, refund policy, and Free Test Series.',
+          introInstagramReelUrl: 'https://www.instagram.com/reel/test_intro_reel_456/',
+          introLinkedinPostUrl: 'https://www.linkedin.com/posts/test_intro_reel_456',
         };
       }
       if (type === 'monthly_highlight') {
@@ -793,7 +795,7 @@ async function runTests() {
       'Task 1 prevents duplicate orderReferenceId claims across submissions'
     );
 
-    // Task 2: Requires reelDescription
+    // Task 2: Requires reelDescription + distinct Reel 2 IG & LinkedIn URLs
     const t2MissingDescCall = mockReqRes(
       decTask2._id.toString(),
       { id: testAmb._id, srid: testAmb.srid },
@@ -801,12 +803,50 @@ async function runTests() {
         instagramReelUrl: 'https://www.instagram.com/reel/dec_reel_1/',
         linkedinPostUrl: 'https://www.linkedin.com/posts/dec_reel_1',
         reelDescription: 'short',
+        introInstagramReelUrl: 'https://www.instagram.com/reel/dec_intro_2/',
+        introLinkedinPostUrl: 'https://www.linkedin.com/posts/dec_intro_2',
       }
     );
     await submitTask(t2MissingDescCall.req, t2MissingDescCall.res);
     assert(
       t2MissingDescCall.getStatus() === 400,
       'Task 2 rejects missing/short reelDescription with 400'
+    );
+
+    const t2SameIgCall = mockReqRes(
+      decTask2._id.toString(),
+      { id: testAmb._id, srid: testAmb.srid },
+      {
+        instagramReelUrl: 'https://www.instagram.com/reel/dec_reel_1/',
+        linkedinPostUrl: 'https://www.linkedin.com/posts/dec_reel_1',
+        reelDescription: 'Demonstrates Learn & Build and Free Test Series clearly.',
+        introInstagramReelUrl: 'https://www.instagram.com/reel/dec_reel_1',
+        introLinkedinPostUrl: 'https://www.linkedin.com/posts/dec_intro_2',
+      }
+    );
+    await submitTask(t2SameIgCall.req, t2SameIgCall.res);
+    assert(
+      t2SameIgCall.getStatus() === 400,
+      'Task 2 rejects duplicate Instagram Reel URL between Reel 1 and Reel 2'
+    );
+
+    const t2ValidCall = mockReqRes(
+      decTask2._id.toString(),
+      { id: testAmb._id, srid: testAmb.srid },
+      {
+        instagramReelUrl: 'https://www.instagram.com/reel/dec_reel_1/',
+        linkedinPostUrl: 'https://www.linkedin.com/posts/dec_reel_1',
+        reelDescription: 'Demonstrates Learn & Build and Free Test Series clearly.',
+        introInstagramReelUrl: 'https://www.instagram.com/reel/dec_intro_2/',
+        introLinkedinPostUrl: 'https://www.linkedin.com/posts/dec_intro_2',
+      }
+    );
+    await submitTask(t2ValidCall.req, t2ValidCall.res);
+    assert(
+      t2ValidCall.getStatus() === 201 &&
+        t2ValidCall.getData()?.submission?.submissionData?.introInstagramReelUrl ===
+          'https://www.instagram.com/reel/dec_intro_2/',
+      'Task 2 accepts separate Reel 1 and Reel 2 Instagram & LinkedIn URLs'
     );
 
     // Task 3: Rejects identical LinkedIn Post 1 & Post 2 URLs, accepts distinct URLs
